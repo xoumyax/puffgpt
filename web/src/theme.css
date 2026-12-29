@@ -260,3 +260,66 @@ select { min-height: 44px; padding: 0 8px; border: 1px solid var(--field); borde
   .message { padding: 14px 16px; }
   .draft { padding: 16px 18px 8px; }
 }
+
+/* Projects and About you */
+
+.sheet { position: relative; width: 100%; max-width: 1080px; margin: 0 auto; padding: 20px 32px 140px; display: flex; flex-direction: column; gap: 32px; }
+.sheet h2 { font-size: 18px; font-weight: 600; line-height: 1.4; }
+.sheet-top { display: flex; flex-direction: column; gap: 10px; }
+.sheet-top h1 { overflow-wrap: anywhere; }
+.sheet-top > p { max-width: 620px; line-height: 1.55; color: var(--soft); }
+.sheet-top > div { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 8px; }
+.sheet-top .new-chat { padding: 0 20px; }
+.sheet-parts { display: flex; flex-wrap: wrap; gap: 32px 48px; align-items: flex-start; }
+.sheet-parts > div { flex: 2 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 28px; }
+.sheet-parts > .wide { flex: 3 1 380px; gap: 12px; }
+.saved-text label { display: flex; flex-direction: column; gap: 10px; font-size: 18px; font-weight: 600; }
+.saved-text textarea {
+  width: 100%; resize: vertical; padding: 18px 20px; border: 1px solid var(--line); border-radius: 6px 26px 26px 26px; background: var(--panel);
+  font-size: 16px; font-weight: 400; line-height: 1.6;
+}
+.saved-text + .saved-text textarea { border-color: transparent; border-radius: 26px 26px 26px 6px; background: var(--bubble); }
+.saved-text .hint { min-height: 24px; padding: 4px 6px 0; }
+.sheet section { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.add-file { position: relative; align-self: flex-start; display: flex; align-items: center; min-height: 44px; }
+.add-file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.add-file:focus-within { outline: 3px solid var(--act); outline-offset: 2px; }
+.sheet .row { margin: 0 -10px; font-size: 16px; }
+.sheet .row:hover { background: var(--side); }
+.memories ul { margin: 0; padding: 0; list-style: none; }
+.memories li { padding: 10px 0 4px; border-bottom: 1px solid var(--line); font-size: 16px; line-height: 1.45; overflow-wrap: anywhere; }
+.memories li > span:first-child { display: block; }
+.row-buttons { display: flex; flex-wrap: wrap; align-items: center; margin-left: -10px; }
+.memories form { display: flex; align-items: center; gap: 4px; }
+.memories input { flex: 1; min-width: 0; min-height: 44px; padding: 0 14px; border: 1px solid var(--field); border-radius: 14px; background: var(--panel); font-size: 16px; }
+.memories input::placeholder { color: var(--soft); opacity: 1; }
+.account > div { display: flex; flex-wrap: wrap; gap: 10px; }
+
+.page-project { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 500; }
+.options { position: relative; flex: none; }
+.options-list {
+  position: absolute; z-index: 1; top: 50px; left: 0; min-width: 190px; padding: 8px; display: flex; flex-direction: column;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px 20px 20px 20px; box-shadow: 0 10px 30px rgb(43 37 66 / 0.18);
+}
+.options-list button { padding: 0 14px; border-radius: 14px; font-size: 15px; font-weight: 500; }
+.options-list button:hover { background: var(--side); }
+
+dialog {
+  width: min(440px, 100% - 40px); padding: 26px 28px 20px; border: 1px solid var(--line); border-radius: 28px 28px 28px 8px;
+  background: var(--panel); color: var(--ink);
+}
+dialog::backdrop { background: rgb(43 37 66 / 0.45); }
+dialog[open] h2 { padding: 0; font: 400 28px/1.25 var(--serif); color: var(--ink); overflow-wrap: anywhere; }
+dialog, dialog form { display: none; }
+dialog[open], dialog[open] form { display: flex; flex-direction: column; gap: 16px; }
+.dialog-buttons, .choices { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+dialog > .quiet { align-self: flex-start; margin-left: -10px; }
+.send.danger { background: var(--bad); color: var(--panel); }
+
+@media (max-width: 850px) {
+  .sheet { padding: 12px 20px 120px; }
+  .page > header { flex-wrap: wrap; }
+  .page-name { order: 1; flex: 1 1 60%; }
+  .page-project { order: 1; }
+  .page > header > .options { order: 1; }
+}

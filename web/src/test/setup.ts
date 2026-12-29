@@ -8,6 +8,9 @@ beforeEach(() => {
   vi.stubGlobal("matchMedia", (query: string) => device.media(query));
   window.scrollTo = () => {};
   Element.prototype.scrollIntoView = () => {};
+  // jsdom has the dialog element, but not its opening and closing
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false; };
   history.replaceState(null, "", "/");
   localStorage.clear();
 });

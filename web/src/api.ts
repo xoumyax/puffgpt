@@ -74,6 +74,7 @@ async function ask<T>(method: string, path: string, body?: object): Promise<T> {
       method,
       headers: body && !form ? { ...HEADERS, "content-type": "application/json" } : HEADERS,
       body: form ? body : body && JSON.stringify(body),
+      keepalive: method === "PATCH", // so that the last words are saved even when the page is closed
     });
   } catch {
     throw new Problem(0, NO_CONNECTION);

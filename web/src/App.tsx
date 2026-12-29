@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, Problem, type State } from "./api";
 import { Puffgpt } from "./app-context";
+import { ChatMenu } from "./components/RowMenu";
 import { Hills, Logo, Scene } from "./components/Scene";
 import { Sidebar } from "./components/Sidebar";
+import { About } from "./pages/About";
 import { Chat } from "./pages/Chat";
 import { Home } from "./pages/Home";
 import { Login } from "./pages/Login";
+import { Project } from "./pages/Project";
 import { SignUp } from "./pages/SignUp";
-import { usePath } from "./route";
+import { Link, usePath } from "./route";
 import { useTheme } from "./theme";
 
 const TRY_AGAIN = 5000;
@@ -72,7 +75,9 @@ export function App() {
   const [address, query] = path.split("?");
   const [, page, id] = address.split("/");
   const isHome = !["chat", "project", "about"].includes(page);
-  const title = page === "chat" ? state?.chats.find((c) => c.id === id)?.title : "";
+  const chat = page === "chat" ? state?.chats.find((c) => c.id === id) : undefined;
+  const project = state?.projects.find((p) => p.id === (page === "project" ? id : chat?.project_id));
+  const title = chat?.title ?? (page === "project" ? project?.name : page === "about" ? "About you" : "");
   useEffect(() => {
     document.title = title ? `${title} - Puffgpt` : "Puffgpt";
   }, [title]);
@@ -102,12 +107,16 @@ export function App() {
             <button ref={menuButton} type="button" className="pill menu-only" aria-expanded={menu} aria-controls="side" onClick={() => setMenu(!menu)}>
               Menu
             </button>
-            <span className="page-name">{title}</span>
+            {chat && project && <Link to={`/project/${project.id}`} className="page-project">{project.name}</Link>}
+            {chat && <span className="page-name">{title}</span>}
+            {chat && <ChatMenu chat={chat} />}
             {themeButton}
           </header>
           {banner}
           {isHome && <Home projectId={new URLSearchParams(query).get("project")} />}
           {page === "chat" && <Chat key={id} id={id} />}
+          {page === "project" && <Project key={id} id={id} />}
+          {page === "about" && <About />}
         </main>
       </div>
     </Puffgpt.Provider>

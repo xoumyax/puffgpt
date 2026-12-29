@@ -1,13 +1,16 @@
-import type { Ref } from "react";
+import { useState, type Ref } from "react";
+import { api } from "../api";
 import { useApp } from "../app-context";
 import { Link } from "../route";
 import { CreditSun } from "./CreditSun";
+import { NameDialog } from "./NameDialog";
 import { Logo } from "./Scene";
 
 const TINTS = ["f-coral", "f-leaf", "f-sun"];
 
 export function Sidebar({ path, open, onClose, ref }: { path: string; open: boolean; onClose: () => void; ref?: Ref<HTMLElement> }) {
-  const { state } = useApp();
+  const { state, go, refresh } = useApp();
+  const [naming, setNaming] = useState(false);
   const here = (to: string) => ({ to, onGo: onClose, "aria-current": path === to ? ("page" as const) : undefined });
   return (
     <nav ref={ref} id="side" className="side" data-open={open} aria-label="Chats and projects" tabIndex={-1}>
@@ -27,6 +30,7 @@ export function Sidebar({ path, open, onClose, ref }: { path: string; open: bool
               <span>{p.name}</span>
             </Link>
           ))}
+          <button type="button" className="quiet" onClick={() => setNaming(true)}>New project</button>
         </section>
         <section>
           <h2>Recent chats</h2>
@@ -40,6 +44,15 @@ export function Sidebar({ path, open, onClose, ref }: { path: string; open: bool
         <Link {...here("/about")} className="row strong"><span>About you</span></Link>
         {state.credit && <CreditSun credit={state.credit} />}
       </div>
+      {naming && (
+        <NameDialog title="New project" label="Name of the project" button="Make project" save={api.newProject} onClose={() => setNaming(false)}
+          onDone={({ id }) => {
+            setNaming(false);
+            onClose();
+            go(`/project/${id}`);
+            void refresh();
+          }} />
+      )}
     </nav>
   );
 }
