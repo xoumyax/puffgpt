@@ -507,7 +507,8 @@ async def test_older_messages_are_summarised_first(run):
 
     run.runner.summarise = summarise
     run.script(reply("ok"))
-    await run.send(chat=chat)
+    _, events = await run.send(chat=chat)
+    assert {"type": "notice", "text": "Shortening the older part of this chat"} in events
     assert len(asked) == 1 and "SUMMARY-TEXT" in run.fake.requests[0].json["messages"][0]["content"]
 
 

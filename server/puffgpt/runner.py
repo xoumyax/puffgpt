@@ -357,6 +357,7 @@ class Runner:
         web, seen = bool(chat["web"]), {s["url"]: n for n, s in turn.sources.items()}
         built = await asyncio.to_thread(self._context.build, turn.chat_id, web, ask)
         if built.needs_summary_upto and self.summarise:
+            turn.emit({"type": "notice", "text": "Shortening the older part of this chat"})
             try:
                 await self.summarise(turn.chat_id, built.needs_summary_upto)
                 built = await asyncio.to_thread(self._context.build, turn.chat_id, web, ask)
