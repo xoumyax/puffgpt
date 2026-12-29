@@ -1,5 +1,7 @@
 # Shown in this order. Prices and context limits come from TAMU's model list.
 # "efforts" maps what the page shows to what TAMU is sent.
+# "effort_note" is set where high effort did not produce at least 1.25 times the output of low
+# (scripts/live_check.py --effort, 9 runs each, 2026-12-28).
 
 [defaults]
 efforts = { low = "low", medium = "medium", high = "high" }
@@ -8,6 +10,7 @@ max_tokens = { low = 16000, medium = 16000, high = 32000 }
 [models."opus-5.5"]
 gateway_id = "claude-opus-5-5"
 name = "Claude Opus 5.5"
+effort_note = "This model may ignore effort"
 maker = "Claude"
 
 [models."sonnet-5.5"]
@@ -18,6 +21,7 @@ maker = "Claude"
 [models."gpt-6.2-sol"]
 gateway_id = "gpt-6.2-sol"
 name = "GPT 6.2 Sol"
+effort_note = "This model may ignore effort"
 maker = "GPT"
 
 [models."gpt-6.3-astra"]
@@ -28,6 +32,7 @@ maker = "GPT"
 [models."gemini-4-neon"]
 gateway_id = "gemini-4-neon"
 name = "Gemini 4 Neon"
+effort_note = "This model may ignore effort"
 maker = "Gemini 4"
 
 [models."gemini-4-carbon"]
@@ -43,6 +48,7 @@ maker = "Gemini 4"
 [models."gemini-4-hydrogen"]
 gateway_id = "gemini-4-hydrogen"
 name = "Gemini 4 Hydrogen"
+effort_note = "This model may ignore effort"
 maker = "Gemini 4"
 
 [models."mistral-medium-3.5"]

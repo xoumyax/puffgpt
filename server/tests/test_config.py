@@ -81,7 +81,9 @@ def test_models():
     assert mistral.gateway_id == "mistralai/Mistral-Medium-3.5-128B"
     assert mistral.efforts == {"low": "none", "high": "high"}
     assert mistral.max_tokens == {"low": 12000, "high": 12000}
-    assert opus.effort_note is None
+    assert models["sonnet-5.5"].effort_note is None
+    assert {m.slug for m in models.values() if m.effort_note == "This model may ignore effort"} == {
+        "opus-5.5", "gpt-6.2-sol", "gemini-4-neon", "gemini-4-hydrogen"}  # measured, see spec section 2
 
 
 @pytest.mark.parametrize("name", ["tamu.env", ".env", ".env.new", "accounts.json"])

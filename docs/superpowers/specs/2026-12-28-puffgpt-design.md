@@ -44,7 +44,8 @@ Tested on 2026-12-28 against the live gateway and this Mac (Apple M6, 24 GB).
 |---|---|
 | Working keys | 6 of 10: numbers 1, 4, 7, 8, 9, 10. Numbers 2, 3, 5, 6 return 401. |
 | Model IDs | `claude-opus-5-5`, `claude-sonnet-5-5`, `gpt-6.2-sol`, `gpt-6.3-astra`, `gemini-4-neon`, `gemini-4-carbon`, `gemini-4-argon`, `gemini-4-hydrogen`, `mistralai/Mistral-Medium-3.5-128B` |
-| `reasoning_effort` | `low`, `medium`, `high` accepted by every model except Mistral. Effect, from 3 runs each of low and high on one puzzle: Opus tended to think longer on high; Sonnet and both GPT models showed no clear difference. Gemini was only tried once per level, where Carbon and Argon used more thinking on high. |
+| `reasoning_effort` | `low`, `medium`, `high` accepted by every model except Mistral. Measured on 2026-12-28 with 3 problems, 3 runs each at low and high. Median output tokens, low to high: Opus 701 to 775 (×1.11), Sonnet 395 to 495 (×1.25), GPT 6.2 Sol 240 to 252 (×1.05), GPT 6.3 Astra 177 to 255 (×1.44), Neon 1,400 to 1,733 (×1.24), Carbon 670 to 3,412 (×5.09), Argon 536 to 2,278 (×4.25), Hydrogen 1,218 to 1,158 (×0.95). Nine runs per level is a small sample, so results near ×1.25 could go either way. |
+| Other address for GPT effort | None. `/openai/v1/responses` answers 403 (turned off by TAMU) and `/api/v1/responses` 405. |
 | Mistral effort | Only `none` and `high`. `low` and `medium` return 400. |
 | Mistral speed | About 24 tokens a second. A hard question at high effort spent 210 s and 5,000 tokens thinking with no text yet. |
 | Separate allowances | The model list marks Mistral `tamus_hosted` and the other eight `cloud`. The size of the hosted allowance is not published there. |
@@ -174,7 +175,7 @@ Text pasted into a message beyond 12,000 tokens is treated as an attached file. 
 
 One full call costs about $0.28 of input on Opus and $0.62 on GPT 6.3 Astra. The worst case is a message with four searches, which is five calls: about $1.40 on Opus and $3.08 on Astra, before output. Most messages will be far smaller.
 
-**Effort.** Sent as `reasoning_effort`. `max_tokens` is 16,000 for low and medium and 32,000 for high **(call)**. The effect on Sonnet and the GPT models is unverified. An early build task measures it on several problems, and checks whether GPT responds to effort through the gateway's `/v1/responses` endpoint, which the model list advertises. Mistral has two settings only: Low sends `none`, High sends `high`, and Medium is unavailable. Its `max_tokens` is 12,000 on both, because of its speed. If a model ignores effort, the page says so next to the control instead of pretending.
+**Effort.** Sent as `reasoning_effort`. `max_tokens` is 16,000 for low and medium and 32,000 for high **(call)**. Models whose high setting did not give at least 1.25 times the output of low show "This model may ignore effort" beside the control: Opus 5.5, GPT 6.2 Sol, Neon and Hydrogen (section 2).
 
 Details that matter:
 
