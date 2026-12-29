@@ -452,6 +452,16 @@ def test_whole_file(box, ann):
     assert ann.events(turn)[-1]["status"] == "done" and len(box.fake.requests) == 3
 
 
+def test_a_file_that_was_only_searched_says_so(box, ann):
+    chat = ann.chat()
+    long = ann.upload("long.txt", b"The river runs past the mill. " * 9_000, chat_id=chat).json()
+    short = ann.upload(chat_id=chat).json()
+    assert long["searched"] is False
+    ann.say(chat, "Where does the river run?", [long["id"], short["id"]])
+    files = ann.ok("GET", f"/api/chats/{chat}")["messages"][0]["files"]
+    assert {f["name"]: f["searched"] for f in files} == {"long.txt": True, "plan.txt": False}
+
+
 # Projects, profile and memory
 
 def test_projects(box, ann):

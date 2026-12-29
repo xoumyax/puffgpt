@@ -121,6 +121,34 @@ it("uploads a file, waits until it is read, and sends it along", async () => {
   expect(screen.queryByText("plan.pdf")).toBeNull();
 });
 
+it("waits for a file that is still on its way before it sends", async () => {
+  const { server, box, onSent } = show();
+  let arrive = (_: unknown) => {};
+  server.on("POST /api/files", () => new Promise((done) => (arrive = done)));
+  await userEvent.upload(screen.getByLabelText("Add a file"), file("plan.pdf"));
+  expect(await screen.findByText("Adding")).toBeInTheDocument();
+  await userEvent.type(box(), "Check this{Enter}");
+  expect(server.sent("POST /api/chats/c1/messages")).toHaveLength(0);
+  arrive(FILE);
+  await waitFor(() => expect(onSent).toHaveBeenCalled());
+  expect(server.sent("POST /api/chats/c1/messages")[0].body.file_ids).toEqual(["f1"]);
+  expect(screen.queryByText("plan.pdf")).toBeNull();
+});
+
+it("does not send without a file that could not be added", async () => {
+  const { server, box, onSent } = show();
+  let arrive = (_: unknown) => {};
+  server.on("POST /api/files", () => new Promise((done) => (arrive = done)));
+  await userEvent.upload(screen.getByLabelText("Add a file"), file("plan.pdf"));
+  await userEvent.type(box(), "Check this{Enter}");
+  arrive(refuse(422, "plan.pdf is damaged."));
+  expect(await screen.findByText("plan.pdf is damaged.")).toBeInTheDocument();
+  expect(onSent).not.toHaveBeenCalled();
+  expect(box()).toHaveValue("Check this");
+  expect(box()).not.toHaveAttribute("readonly");
+  expect(screen.queryByText("Adding")).toBeNull();
+});
+
 it("shows files that were added earlier, and removes one", async () => {
   const { server } = show({ files: [{ ...FILE, status: "failed", note: "plan.pdf needs a password." }] });
   expect(screen.getByText("plan.pdf needs a password.")).toBeInTheDocument();

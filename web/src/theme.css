@@ -154,10 +154,10 @@ select { min-height: 44px; padding: 0 8px; border: 1px solid var(--field); borde
 .composer-notes { display: flex; flex-wrap: wrap; gap: 2px 18px; padding: 0 8px; font-size: 14px; color: var(--soft); }
 
 .files { display: flex; flex-direction: column; gap: 6px; }
-.file { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-height: 44px; padding: 0 4px 0 14px; border-radius: 12px; background: var(--side); font-size: 15px; }
+.file { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-height: 44px; padding: 0 14px; border-radius: 12px; background: var(--side); font-size: 15px; }
 .file-name { font-weight: 600; overflow-wrap: anywhere; }
 .file-note { color: var(--soft); }
-.file .quiet { margin-left: auto; }
+.file .quiet { margin: 0 -10px 0 auto; }
 
 @media (max-width: 850px) {
   .side { display: none; }
@@ -170,4 +170,93 @@ select { min-height: 44px; padding: 0 8px; border: 1px solid var(--field); borde
   .banner { margin-left: 20px; margin-right: 20px; }
   .home { padding: 36px 20px 24px; }
   .effort > span { display: none; }
+}
+
+/* Conversation */
+
+.talk {
+  position: relative; flex: 1; width: 100%; max-width: 880px; margin: 0 auto; padding: 12px 32px 32px;
+  display: flex; flex-direction: column; gap: 26px;
+}
+.talk article { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.message {
+  align-self: flex-end; max-width: min(560px, 100%); padding: 16px 20px; background: var(--bubble);
+  border-radius: 26px 26px 6px 26px; display: flex; flex-direction: column; gap: 10px;
+}
+.message p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.message .file { background: var(--panel); }
+.message-file { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.whole { width: 100%; display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px; background: var(--panel); font-size: 16px; }
+.whole label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+.whole textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--field); border-radius: 12px; background: var(--ground); font-weight: 400; resize: vertical; }
+.whole .quiet { margin-left: 6px; }
+
+.reply { display: flex; flex-direction: column; gap: 16px; overflow-wrap: anywhere; }
+.reply > *, .draft > div > * { margin: 0; }
+.reply > :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6) { max-width: 680px; }
+.reply a { font-weight: 600; }
+.reply h1, .reply h2, .reply h3, .reply h4, .reply h5, .reply h6 { font: 700 22px/1.3 var(--serif); }
+.reply h1 { font-size: 26px; }
+.reply :is(h3, h4, h5, h6) { font-size: 19px; }
+.reply :is(ul, ol) { padding-left: 1.4em; }
+.reply li + li, .reply li > :is(ul, ol) { margin-top: 6px; }
+.reply li > p { margin: 0; }
+.reply li > p + p { margin-top: 8px; }
+.reply .contains-task-list { list-style: none; padding-left: 0.2em; }
+.reply blockquote { padding: 4px 0 4px 18px; border-left: 4px solid var(--h2); color: var(--soft); }
+.reply blockquote > p { margin: 0; }
+.reply hr { width: 100%; border: 0; border-top: 1px solid var(--line); }
+.reply code { font: 0.9em/1.55 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+.reply :not(pre) > code { padding: 2px 6px; border-radius: 6px; background: var(--side); }
+.table { overflow-x: auto; }
+.table table { border-collapse: collapse; font-size: 16px; }
+.table :is(th, td) { padding: 8px 16px 8px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.table [align="right"] { text-align: right; } .table [align="center"] { text-align: center; }
+
+.draft {
+  padding: 20px 24px 10px; background: var(--panel); border-radius: 6px 26px 26px 26px; display: flex; flex-direction: column; gap: 8px;
+}
+.draft > div { display: flex; flex-direction: column; gap: 14px; font: 400 19px/1.55 var(--serif); }
+.draft :is(h1, h2, h3) { font: 700 22px/1.3 var(--serif); }
+.copy { align-self: flex-start; margin-left: -10px; }
+.code { background: var(--panel); border-radius: 6px 18px 18px 18px; padding: 16px 20px 8px; }
+.code pre { margin: 0; overflow-x: auto; }
+.hljs-keyword, .hljs-built_in, .hljs-type, .hljs-selector-tag, .hljs-tag { color: var(--act); font-weight: 600; }
+.hljs-string, .hljs-attr, .hljs-addition, .hljs-regexp { color: #7a3f8a; }
+.hljs-number, .hljs-literal, .hljs-symbol, .hljs-deletion { color: var(--bad); }
+.hljs-comment, .hljs-meta, .hljs-quote { color: var(--soft); font-style: italic; }
+.hljs-title, .hljs-name, .hljs-section { font-weight: 600; }
+[data-theme="dark"] :is(.hljs-string, .hljs-attr, .hljs-addition, .hljs-regexp) { color: #f3d795; }
+
+.made-by, .sources { display: flex; flex-wrap: wrap; gap: 2px 20px; font-size: 14px; color: var(--soft); }
+.sources { flex-direction: column; }
+.sources ul { margin: 0; padding: 0; list-style: none; }
+.sources a { font-weight: 500; }
+.sources summary { min-height: 32px; padding: 4px 0; cursor: pointer; }
+.sources li + li { margin-top: 2px; }
+.notice {
+  align-self: flex-start; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; padding: 4px 18px; min-height: 44px;
+  border-radius: 6px 20px 20px 20px; background: var(--side); font-size: 15px;
+}
+.notice .quiet { margin: 0 -10px; }
+.doing { display: flex; align-items: center; gap: 10px; color: var(--soft); }
+.sprout { color: var(--leaf); flex: none; transform-origin: 50% 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .sprout { animation: grow 1.6s ease-in-out infinite alternate; }
+  @keyframes grow { from { transform: scale(0.55); } to { transform: scale(1.1); } }
+}
+
+.dock { position: sticky; bottom: 0; padding: 0 0 28px; background: linear-gradient(transparent, var(--ground) 28px); }
+.dock .composer { width: 100%; max-width: 880px; margin: 0 auto; padding: 0 32px; }
+.to-end { position: absolute; top: -52px; left: 50%; transform: translateX(-50%); border: 1px solid var(--line); }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (max-width: 850px) {
+  .talk { padding: 8px 20px 24px; }
+  .dock { position: relative; padding-bottom: 14px; } /* the message box would cover a third of a phone */
+  .dock .composer textarea { min-height: calc(1.5em + 12px); }
+  .to-end { position: fixed; top: auto; bottom: 16px; }
+  .dock .composer { padding: 0 12px; }
+  .message { padding: 14px 16px; }
+  .draft { padding: 16px 18px 8px; }
 }

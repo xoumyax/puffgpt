@@ -357,7 +357,8 @@ def create_app(
             "web": bool(chat["web"]), "running": runner.active(chat["id"]) is not None}
 
     def file_view(file: Row) -> dict:
-        return {k: file[k] for k in ("id", "name", "kind", "bytes", "tokens", "status", "note")}
+        return {k: file[k] for k in ("id", "name", "kind", "bytes", "tokens", "status", "note")} | {
+            "searched": bool(file["searched"])}
 
     def memory_view(row: Row) -> dict:
         return {"id": row["id"], "text": row["text"], "automatic": bool(row["automatic"])}

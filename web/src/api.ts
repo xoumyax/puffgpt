@@ -23,6 +23,7 @@ export type State = {
 };
 export type FileView = {
   id: string; name: string; kind: string; bytes: number; tokens: number; status: "reading" | "ready" | "failed"; note: string;
+  searched: boolean; // only the parts that fit the question were used
 };
 export type Source = { n: number; title: string; url: string; site: string };
 export type Status = "done" | "streaming" | "stopped" | "cut_off" | "length" | "waiting" | "failed";

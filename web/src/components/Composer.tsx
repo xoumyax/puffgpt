@@ -14,11 +14,12 @@ type Props = {
   running?: boolean;
   onStop?: () => void;
   onSent: (chatId: string, turnId: string) => void;
+  onChanged?: (chat: ChatView) => void;
 };
 
 const settingsOf = ({ model, effort, web, results }: Settings): Settings => ({ model, effort, web, results });
 
-export function Composer({ chat, projectId = null, files: added, starters, running, onStop, onSent }: Props) {
+export function Composer({ chat, projectId = null, files: added, starters, running, onStop, onSent, onChanged }: Props) {
   const { state } = useApp();
   const { problem, setProblem, attempt } = useAttempt();
   const place = chat?.id ?? (projectId ? `new:${projectId}` : "new");
@@ -34,6 +35,8 @@ export function Composer({ chat, projectId = null, files: added, starters, runni
   const making = useRef<Promise<string> | null>(null);
   const unsaved = useRef(false); // settings chosen before the chat existed
   const changes = useRef(0);
+  const coming = useRef(new Map<Promise<FileView | undefined>, string>()); // files on their way, by name
+  const [adding, setAdding] = useState<string[]>([]);
   const model = state.models.find((m) => m.slug === settings.model) ?? state.models[0];
 
   useEffect(() => saveDraft(state.person.id, place, draft), [state.person.id, place, draft]);
@@ -57,13 +60,20 @@ export function Composer({ chat, projectId = null, files: added, starters, runni
       return;
     }
     const saved = await attempt(() => api.changeChat(chatId.current, part));
-    if (turn === changes.current) setSettings(saved ? settingsOf(saved) : before);
+    if (turn !== changes.current) return;
+    setSettings(saved ? settingsOf(saved) : before);
+    if (saved) onChanged?.(saved);
   };
 
   const add = async (file: File) => {
     const wrong = wrongWith(file);
     if (wrong) return setProblem(wrong);
-    const found = await attempt(async () => api.upload(file, { chat_id: await ensureChat() }));
+    const upload = attempt(async () => api.upload(file, { chat_id: await ensureChat() }));
+    coming.current.set(upload, file.name);
+    setAdding([...coming.current.values()]);
+    const found = await upload;
+    coming.current.delete(upload);
+    setAdding([...coming.current.values()]);
     if (found) setFiles((all) => [...all, found]);
   };
 
@@ -73,8 +83,11 @@ export function Composer({ chat, projectId = null, files: added, starters, runni
 
   const send = async () => {
     const along = files.filter((f) => f.status !== "failed").map((f) => f.id);
-    if (sending || running || (!draft.trim() && !along.length)) return;
+    if (sending || running || (!draft.trim() && !along.length && !adding.length)) return;
     setSending(true);
+    const late = await Promise.all(coming.current.keys());
+    if (!late.every(Boolean)) return setSending(false); // the reason is shown already
+    along.push(...late.map((f) => f!.id));
     const sent = await attempt(async () => {
       const id = await ensureChat();
       return { id, turn: (await api.send(id, draft, along)).turn_id };
@@ -111,7 +124,12 @@ export function Composer({ chat, projectId = null, files: added, starters, runni
             ? <button type="button" className="send stop" onClick={onStop}>Stop</button>
             : <button type="button" className="send" onClick={send}>Send</button>}
         </div>
-        {files.length > 0 && <div className="files">{files.map((f) => <FileChip key={f.id} file={f} onRemove={() => remove(f)} />)}</div>}
+        {files.length + adding.length > 0 && (
+          <div className="files">
+            {files.map((f) => <FileChip key={f.id} file={f} onRemove={sending ? undefined : () => remove(f)} />)}
+            {adding.map((name, i) => <div key={i} className="file"><span className="file-name">{name}</span><span className="file-note">Adding</span></div>)}
+          </div>
+        )}
         {problem && <p role="alert" className="problem">{problem}</p>}
         {choosing && (
           <ModelPicker models={state.models} picked={model.slug} onPick={(slug) => {

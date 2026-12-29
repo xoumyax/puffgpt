@@ -25,7 +25,7 @@ class Parts:
             self.calls.append(("sweep", now))
 
         self.runner = SimpleNamespace(flush=call("flush"))
-        self.files = SimpleNamespace(resume=call("resume"))
+        self.files = SimpleNamespace(resume=call("resume"), sweep=lambda: None)
         self.catalog = SimpleNamespace(refresh=refresh)
         self.memory = SimpleNamespace(sweep=sweep)
         self.embedder = SimpleNamespace(unload_if_idle=call("idle"))
@@ -57,6 +57,18 @@ async def test_daily_work_happens_once_a_day(upkeep, parts, store):
     await upkeep.daily()
     await upkeep.daily()
     assert (backups / "2027-01-06.db").exists() and parts.calls == ["refresh"]
+
+
+async def test_chats_that_never_got_a_message_are_cleared_after_a_week(upkeep, parts, store):
+    now, week = 500.0, 7 * 86400
+    upkeep._clock = lambda: now + week
+    parts.files.sweep = lambda: parts.calls.append("sweep files")
+    with store.write() as c:
+        for id, at in (("old", now - 1), ("new", now + 1), ("used", now - 1)):
+            c.execute("insert into chat(id, user_id, title, created, updated) values(?, 'ann', '', ?, ?)", (id, at, at))
+        c.execute("insert into message(id, chat_id, seq, role, text, status, created) values('m', 'used', 1, 'user', 'Hi', 'done', 1)")
+    await upkeep.daily()
+    assert [r["id"] for r in store.rows("select id from chat order by id")] == ["new", "used"] and "sweep files" in parts.calls
 
 
 async def test_a_backup_from_earlier_today_is_kept(upkeep, store):

@@ -97,7 +97,7 @@ export function App() {
       <div className="app">
         <Sidebar ref={side} path={address} open={menu} onClose={closeMenu} />
         <main className="page">
-          {isHome ? <Scene /> : <Hills />}
+          {isHome ? <Scene /> : page !== "chat" && <Hills />}
           <header>
             <button ref={menuButton} type="button" className="pill menu-only" aria-expanded={menu} aria-controls="side" onClick={() => setMenu(!menu)}>
               Menu

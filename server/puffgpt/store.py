@@ -51,7 +51,8 @@ create table file(
   name text not null, sha256 text not null, bytes integer not null, kind text not null,
   tokens integer not null default 0,
   status text not null check(status in ('reading','ready','failed')),
-  note text not null default '', text text not null default '', created real not null);
+  note text not null default '', text text not null default '',
+  searched integer not null default 0, created real not null);
 create index file_chat on file(chat_id);
 create index file_project on file(project_id);
 create index file_hash on file(sha256);

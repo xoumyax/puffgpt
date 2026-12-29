@@ -26,11 +26,17 @@ export function useFiles(first: FileView[]) {
   return [files, setFiles] as const;
 }
 
+function noteOn(file: FileView): string {
+  if (file.status === "reading") return "Reading";
+  if (file.searched && file.status === "ready") return "Only the parts that fit your question were used";
+  return file.note || "Ready";
+}
+
 export function FileChip({ file, onRemove }: { file: FileView; onRemove?: () => void }) {
   return (
     <div className="file" data-status={file.status}>
       <span className="file-name">{file.name}</span>
-      <span className="file-note">{file.status === "reading" ? "Reading" : file.note}</span>
+      <span className="file-note">{noteOn(file)}</span>
       {onRemove && <button type="button" className="quiet" aria-label={`Remove ${file.name}`} onClick={onRemove}>Remove</button>}
     </div>
   );

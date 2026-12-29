@@ -364,6 +364,7 @@ class Runner:
             except (GatewayError, NoKeyReady):
                 pass  # the oldest messages are left out this time
         self._save(turn)
+        self._mark_searched(built.searched_files)
 
         messages, left, searches = built.messages, SEARCH_CAP, 0
         while True:
@@ -392,6 +393,14 @@ class Runner:
                     left = max(0, left - count_tokens(words))
                 messages.append({"role": "tool", "tool_call_id": call.id, "content": words})
             turn.new_paragraph()
+
+    def _mark_searched(self, ids: list[str]) -> None:
+        """So the page can say that only parts of these files were used."""
+        try:
+            with self._store.write() as c:
+                c.executemany("update file set searched=1 where id=?", [(id,) for id in ids])
+        except VaultMissing:
+            pass
 
     async def _wait_for_files(self, turn: Turn) -> None:
         for f in self._store.rows(

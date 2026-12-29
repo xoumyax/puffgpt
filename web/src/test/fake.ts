@@ -106,7 +106,7 @@ export const CREDIT: Credit = {
 export const CHAT: ChatView = {
   id: "c1", title: "Opening paragraph", project_id: null, model: "opus-5.5", effort: "medium", web: false, results: 10, updated: 100, running: false,
 };
-export const FILE: FileView = { id: "f1", name: "plan.pdf", kind: "pdf", bytes: 2000, tokens: 900, status: "ready", note: "" };
+export const FILE: FileView = { id: "f1", name: "plan.pdf", kind: "pdf", bytes: 2000, tokens: 900, status: "ready", note: "", searched: false };
 export const said = (role: "user" | "assistant", text: string, more: Partial<MessageView> = {}): MessageView => ({
   id: `m-${text.slice(0, 12)}`, role, text, status: "done", note: "", model: "opus-5.5", effort: "medium", key_number: 10, cost: 0.01,
   ready_at: null, created: 100, sources: [], files: [], ...more,

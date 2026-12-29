@@ -18,6 +18,8 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
+UNUSED_SECONDS = 7 * 86400
+
 
 async def every(seconds: float, job: Callable[[], Awaitable[None]]) -> None:
     while True:
@@ -52,6 +54,11 @@ class Upkeep:
             return
         if not (store.data / "backups" / f"{today.isoformat()}.db").exists():
             await asyncio.to_thread(store.backup, today)
+        with store.write() as c:  # a file was added on the home page, and then nothing was sent
+            unused = c.execute("delete from chat where updated < ? and not exists (select 1 from message where chat_id=chat.id)",
+                               (self._clock() - UNUSED_SECONDS,)).rowcount
+        if unused:
+            self._parts.files.sweep()
         if self._prices_read is None:
             self._prices_read = today  # the server reads them when it starts
         if self._prices_read != today:
