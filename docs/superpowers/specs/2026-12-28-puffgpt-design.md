@@ -175,7 +175,7 @@ Text pasted into a message beyond 12,000 tokens is treated as an attached file. 
 
 One full call costs about $0.28 of input on Opus and $0.62 on GPT 6.3 Astra. The worst case is a message with four searches, which is five calls: about $1.40 on Opus and $3.08 on Astra, before output. Most messages will be far smaller.
 
-**Effort.** Sent as `reasoning_effort`. `max_tokens` is 16,000 for low and medium and 32,000 for high **(call)**. Models whose high setting did not give at least 1.25 times the output of low show "This model may ignore effort" beside the control: Opus 5.5, GPT 6.2 Sol, Neon and Hydrogen (section 2).
+**Effort.** Sent as `reasoning_effort`. `max_tokens` is 16,000 for low and medium and 32,000 for high **(call)**. Models whose high setting did not give at least 1.25 times the output of low show "This model may ignore effort" beside the control: Opus 5.5, GPT 6.2 Sol, Neon and Hydrogen (section 2). Mistral has two settings only: Low sends `none`, High sends `high`, and Medium is unavailable. Its `max_tokens` is 12,000 on both, because of its speed.
 
 Details that matter:
 
