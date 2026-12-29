@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Puffgpt</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Averia+Serif+Libre:wght@400;700&amp;family=Figtree:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#2B6A60}a:hover{color:#1D4C45}
+.pg-light{--ground:#FCEFEC;--side:#DCEEE2;--panel:#FFFBFA;--ink:#3A2E48;--soft:#65566F;--act:#2B6A60;--onact:#FFFFFF;--bubble:#E4DBF5;--line:rgba(58,46,72,.18);--pick:#F9DE94;--onpick:#3A2E48;--sun:#F8D27A;--h1:#D9CCF0;--h2:#A6D5D2;--h3:#93C9A4;--leaf:#4F9180;--coral:#F2A48F;--sky:#CFE9EC}
+.pg-dark{--ground:#2B2542;--side:#362E52;--panel:#40375E;--ink:#F8ECE6;--soft:#CDBFD8;--act:#F7C3A6;--onact:#33213F;--bubble:#51447A;--line:rgba(248,236,230,.2);--pick:#F3D795;--onpick:#33213F;--sun:#FBE7B8;--h1:#5A4E88;--h2:#41707F;--h3:#32605F;--leaf:#86BFA3;--coral:#E59A97;--sky:#7FA9BF}
+.pg{container-type:inline-size;font-family:Figtree,system-ui,sans-serif;color:var(--ink);background:var(--ground)}
+.pg button,.pg select,.pg textarea{font:inherit;color:inherit}
+.pg button{cursor:pointer;border:0;background:transparent;min-height:44px;text-align:left}
+.pg button:hover{filter:brightness(.96)}
+.pg :focus-visible{outline:3px solid var(--act);outline-offset:2px}
+.pg textarea::placeholder{color:var(--soft);opacity:1}
+.pg-menu{display:none}
+@container (max-width:850px){.pg-side{display:none!important}.pg-side.pg-open{display:flex!important;max-width:none!important}.pg-menu{display:block}.pg-title{font-size:36px!important}.pg-scene{height:230px!important}.pg-pad{padding-left:20px!important;padding-right:20px!important}}
+</style>
+</helmet>
+<div class="pg {{themeClass}}" style="width: 100%">
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh">
+
+<nav class="pg-side {{sideClass}}" aria-label="Chats and projects" style="flex: 1 1 264px; max-width: 288px; box-sizing: border-box; padding: 24px 16px 20px; background: var(--side); display: flex; flex-direction: column; gap: 22px">
+<div style="display: flex; align-items: center; gap: 10px; padding: 0 8px">
+<svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="13" fill="none" stroke-width="7" stroke-linecap="round" stroke-dasharray="1 9.2" style="stroke: var(--coral)"></circle><circle cx="17" cy="17" r="8" style="fill: var(--sun)"></circle></svg>
+<span style="font-family: 'Averia Serif Libre', serif; font-weight: 700; font-size: 25px">puffgpt</span>
+</div>
+<button onClick="{{goHome}}" style="background: var(--act); color: var(--onact); font-weight: 600; font-size: 16px; padding: 0 18px; border-radius: 22px 22px 22px 6px">New chat</button>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<h2 style="margin: 0 0 4px; padding: 0 10px; font-size: 14px; font-weight: 600; color: var(--soft)">Projects</h2>
+<sc-for list="{{projects}}" as="p" hint-placeholder-count="3">
+<button onClick="{{p.open}}" aria-current="{{p.current}}" style="display: flex; align-items: center; gap: 12px; padding: 0 10px; border-radius: 14px; font-size: 15px; font-weight: 500; background: {{p.bg}}">
+<svg width="18" height="22" viewBox="0 0 18 22" aria-hidden="true"><path d="M9 1C16 6 18 13 9 21C0 13 2 6 9 1Z" style="fill: {{p.tint}}"></path></svg>
+<span>{{p.name}}</span>
+</button>
+</sc-for>
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<h2 style="margin: 0 0 4px; padding: 0 10px; font-size: 14px; font-weight: 600; color: var(--soft)">Recent chats</h2>
+<sc-for list="{{chats}}" as="c" hint-placeholder-count="4">
+<button onClick="{{c.open}}" aria-current="{{c.current}}" style="padding: 0 10px; border-radius: 14px; font-size: 15px; background: {{c.bg}}">{{c.name}}</button>
+</sc-for>
+</div>
+<div style="margin-top: auto; display: flex; flex-direction: column; gap: 6px">
+<button onClick="{{openAbout}}" aria-current="{{aboutCurrent}}" style="padding: 0 10px; border-radius: 14px; font-size: 15px; font-weight: 500; background: {{aboutBg}}">About you</button>
+<svg viewBox="0 0 220 96" role="img" aria-label="About $56.60 left today. Six keys, the first about a third used." style="width: 100%; max-width: 232px; align-self: center">
+<path d="M36 90A74 74 0 0 1 184 90" pathLength="60" fill="none" stroke-width="13" stroke-dasharray="8.6 1.4" style="stroke: var(--h3)"></path>
+<path d="M36 90A74 74 0 0 1 184 90" pathLength="60" fill="none" stroke-width="13" stroke-dasharray="3.4 60" style="stroke: var(--line)"></path>
+<circle cx="37.200" cy="77" r="13" style="fill: var(--sun); stroke: var(--side); stroke-width: 3"></circle>
+<text x="110" y="70" text-anchor="middle" style="fill: var(--ink); font-family: 'Averia Serif Libre', serif; font-weight: 700; font-size: 27px">$56.60</text>
+<text x="110" y="89" text-anchor="middle" style="fill: var(--soft); font-size: 14px">left today</text>
+</svg>
+<p style="margin: 0; padding: 0 10px; font-size: 14px; line-height: 1.45; text-align: center; color: var(--soft)">Estimated. Using key 1, five more ready.</p>
+</div>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; position: relative; display: flex; flex-direction: column; overflow: hidden">
+<sc-if value="{{isHome}}" hint-placeholder-val="{{true}}">
+<svg class="pg-scene" viewBox="0 0 1200 430" preserveAspectRatio="xMaxYMax slice" aria-hidden="true" style="position: absolute; left: 0; bottom: 0; width: 100%; height: 430px">
+<circle cx="905" cy="128" r="104" fill="none" stroke-width="20" stroke-linecap="round" stroke-dasharray="8 46.450" style="stroke: var(--coral)"></circle>
+<circle cx="905" cy="128" r="74" style="fill: var(--sun)"></circle>
+<path d="M0 250C150 165 300 185 430 235C560 285 700 170 860 200C1000 226 1100 176 1200 206V430H0Z" style="fill: var(--h1)"></path>
+<path d="M0 312C180 228 340 270 520 300C700 330 820 238 1000 268C1100 285 1160 262 1200 252V430H0Z" style="fill: var(--h2)"></path>
+<path d="M188 284v-46a30 30 0 0 1 60 0v46Z" style="fill: var(--coral)"></path>
+<path d="M254 288v-30a23 23 0 0 1 46 0v34Z" style="fill: var(--panel)"></path>
+<path d="M208 284v-24a10 10 0 0 1 20 0v24Z" style="fill: var(--sun)"></path>
+<path d="M968 276a78 78 0 0 1 156 0Z" style="fill: var(--panel)"></path>
+<path d="M1046 198v78M1006 209C994 232 992 254 994 276M1086 209C1098 232 1100 254 1098 276M978 240H1114" fill="none" stroke-width="3" style="stroke: var(--h2)"></path>
+<path d="M1030 276C1012 262 1012 242 1022 230C1036 242 1038 260 1030 276ZM1062 276C1052 256 1060 240 1074 234C1082 252 1076 268 1062 276Z" style="fill: var(--leaf)"></path>
+<g style="fill: var(--panel)"><rect x="677" y="196" width="6" height="112" rx="3"></rect><ellipse cx="680" cy="164" rx="10" ry="33"></ellipse><ellipse cx="680" cy="164" rx="10" ry="33" transform="rotate(120 680 197)"></ellipse><ellipse cx="680" cy="164" rx="10" ry="33" transform="rotate(240 680 197)"></ellipse></g>
+<circle cx="680" cy="197" r="8" style="fill: var(--coral)"></circle>
+<path d="M0 368C200 300 420 346 640 358C860 370 1010 318 1200 342V430H0Z" style="fill: var(--h3)"></path>
+<path d="M548 430C600 404 520 388 596 372C644 362 622 354 646 358L664 359C652 368 700 374 650 388C604 402 700 412 684 430Z" style="fill: var(--sky)"></path>
+<g style="fill: var(--leaf)"><ellipse cx="70" cy="352" rx="13" ry="46"></ellipse><ellipse cx="38" cy="384" rx="12" ry="38" transform="rotate(-48 38 384)"></ellipse><ellipse cx="102" cy="384" rx="12" ry="38" transform="rotate(48 102 384)"></ellipse><rect x="67" y="380" width="6" height="50"></rect></g>
+<g style="fill: var(--coral)"><ellipse cx="1150" cy="366" rx="12" ry="40"></ellipse><ellipse cx="1122" cy="394" rx="11" ry="34" transform="rotate(-50 1122 394)"></ellipse><ellipse cx="1178" cy="394" rx="11" ry="34" transform="rotate(50 1178 394)"></ellipse><rect x="1147" y="390" width="6" height="40"></rect></g>
+</svg>
+</sc-if>
+<sc-if value="{{notHome}}" hint-placeholder-val="{{false}}">
+<svg viewBox="0 0 1200 90" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; left: 0; bottom: 0; width: 100%; height: 90px">
+<path d="M0 56C200 8 420 18 640 46C860 72 1020 18 1200 34V90H0Z" style="fill: var(--h2)"></path>
+<path d="M0 76C240 38 500 84 760 66C960 52 1080 72 1200 58V90H0Z" style="fill: var(--h3)"></path>
+</svg>
+</sc-if>
+
+<header class="pg-pad" style="position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 18px 32px">
+<button class="pg-menu" onClick="{{toggleSide}}" aria-expanded="{{sideOpen}}" style="padding: 0 16px; border-radius: 22px; background: var(--side); font-weight: 600; font-size: 15px">Menu</button>
+<span style="font-size: 16px; font-weight: 600">{{heading}}</span>
+<button onClick="{{toggleTheme}}" style="margin-left: auto; padding: 0 16px; border-radius: 22px; background: var(--side); font-weight: 500; font-size: 15px">{{themeLabel}}</button>
+</header>
+
+<sc-if value="{{isHome}}" hint-placeholder-val="{{true}}">
+<div class="pg-pad" style="position: relative; width: 100%; max-width: 880px; box-sizing: border-box; margin: 0 auto; padding: 72px 32px 26px">
+<h1 class="pg-title" style="margin: 0; font-family: 'Averia Serif Libre', serif; font-weight: 400; font-size: 54px; line-height: 1.1; text-wrap: balance">What are you working on?</h1>
+</div>
+</sc-if>
+
+<sc-if value="{{isChat}}" hint-placeholder-val="{{false}}">
+<div class="pg-pad" style="position: relative; width: 100%; max-width: 880px; box-sizing: border-box; margin: 0 auto; padding: 12px 32px 32px; display: flex; flex-direction: column; gap: 26px; font-size: 17px; line-height: 1.6">
+<sc-if value="{{isSample}}" hint-placeholder-val="{{true}}">
+<div style="align-self: flex-end; max-width: 560px; box-sizing: border-box; padding: 16px 20px; background: var(--bubble); border-radius: 26px 26px 6px 26px; display: flex; flex-direction: column; gap: 10px">
+<span style="align-self: flex-start; padding: 4px 12px; border-radius: 10px; background: var(--panel); font-size: 14px; font-weight: 600">SOP_draft.pdf, 2 pages</span>
+<span>Tighten my opening paragraph, and check whether the lab's summer fieldwork programme is still running.</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 16px">
+<p style="margin: 0; max-width: 680px">Here is a shorter opening. It now leads with what you found, and the river stays as the reason you care.</p>
+<div style="background: var(--panel); border-radius: 6px 26px 26px 26px; padding: 20px 24px 14px; display: flex; flex-direction: column; gap: 10px">
+<p style="margin: 0; font-family: 'Averia Serif Libre', serif; font-size: 19px; line-height: 1.55">The river I grew up beside turned green every spring, and in my master's thesis I found out why. I traced the bloom to runoff from upstream fields, then built a model that warns towns before it arrives. I want to spend my doctorate making that warning earlier.</p>
+<button onClick="{{copyDraft}}" style="align-self: flex-start; padding: 0 16px; margin-left: -16px; border-radius: 14px; font-size: 15px; font-weight: 600; color: var(--act)">{{copyLabel}}</button>
+</div>
+<p style="margin: 0; max-width: 680px">The fieldwork programme is still listed for next summer, and its page asks applicants to name a field site. <a href="https://example.edu/fieldwork" style="color: var(--act); font-weight: 600">[1]</a> Your second paragraph is a good place to do that.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 14px; color: var(--soft)">
+<span>[1] Summer fieldwork, example.edu</span>
+<span>Claude Opus 5.5 on high effort</span>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{isEmpty}}" hint-placeholder-val="{{false}}"><p style="margin: 0; color: var(--soft)">This sample chat is empty. Open the first one to see a full reply.</p></sc-if>
+<sc-for list="{{sent}}" as="s" hint-placeholder-count="0">
+<div style="display: flex; flex-direction: column; gap: 14px">
+<div style="align-self: flex-end; max-width: 560px; box-sizing: border-box; padding: 16px 20px; background: var(--bubble); border-radius: 26px 26px 6px 26px; white-space: pre-wrap; overflow-wrap: anywhere">{{s.text}}</div>
+<p style="margin: 0; color: var(--soft)">The reply will appear here once the app is connected.</p>
+</div>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{isPage}}" hint-placeholder-val="{{false}}">
+<div class="pg-pad" style="position: relative; width: 100%; max-width: 1080px; box-sizing: border-box; margin: 0 auto; padding: 20px 32px 140px; display: flex; flex-direction: column; gap: 32px">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<h1 class="pg-title" style="margin: 0; font-family: 'Averia Serif Libre', serif; font-weight: 400; font-size: 46px; line-height: 1.15">{{page.title}}</h1>
+<p style="margin: 0; max-width: 620px; font-size: 17px; line-height: 1.55; color: var(--soft)">{{page.intro}}</p>
+<sc-if value="{{hasFiles}}" hint-placeholder-val="{{true}}"><button onClick="{{goHome}}" style="align-self: flex-start; margin-top: 8px; padding: 0 20px; border-radius: 22px 22px 22px 6px; background: var(--act); color: var(--onact); font-size: 16px; font-weight: 600">New chat in this project</button></sc-if>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 32px 48px; align-items: flex-start">
+<div style="flex: 3 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 28px">
+<label style="display: flex; flex-direction: column; gap: 10px; font-size: 18px; font-weight: 600">Instructions
+<textarea rows="5" placeholder="How should replies sound, and what should they always take into account?" value="{{page.instructions}}" onChange="{{editInstructions}}" style="width: 100%; box-sizing: border-box; resize: vertical; padding: 18px 20px; border: 1px solid var(--line); border-radius: 6px 26px 26px 26px; background: var(--panel); font-weight: 400; font-size: 16px; line-height: 1.6"></textarea>
+</label>
+<label style="display: flex; flex-direction: column; gap: 10px; font-size: 18px; font-weight: 600">Notes
+<textarea rows="4" placeholder="Anything worth keeping in view" value="{{page.notes}}" onChange="{{editNotes}}" style="width: 100%; box-sizing: border-box; resize: vertical; padding: 18px 20px; border: 0; border-radius: 26px 26px 26px 6px; background: var(--bubble); font-weight: 400; font-size: 16px; line-height: 1.6"></textarea>
+</label>
+</div>
+<div style="flex: 2 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 28px">
+<sc-if value="{{hasFiles}}" hint-placeholder-val="{{true}}">
+<section>
+<h2 style="margin: 0 0 6px; font-size: 18px; font-weight: 600">Files</h2>
+<sc-for list="{{page.files}}" as="f" hint-placeholder-count="3">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 16px"><span style="overflow-wrap: anywhere">{{f.name}}</span><span style="color: var(--soft)">{{f.size}}</span></div>
+</sc-for>
+<label style="position: relative; display: inline-flex; align-items: center; min-height: 44px; margin-top: 10px; padding: 0 18px; border-radius: 22px; background: var(--side); font-size: 15px; font-weight: 600">Add a file<input type="file" accept=".pdf,.txt,.md" onChange="{{onFile}}" style="position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer"></label>
+<p role="status" style="margin: 8px 0 0; font-size: 14px; color: var(--soft)">{{fileHint}}</p>
+</section>
+</sc-if>
+<section>
+<h2 style="margin: 0 0 6px; font-size: 18px; font-weight: 600">Remembered</h2>
+<sc-for list="{{memories}}" as="m" hint-placeholder-count="3">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 16px; line-height: 1.45"><span>{{m.text}}</span><button onClick="{{m.forget}}" aria-label="{{m.label}}" style="flex: none; padding: 0 10px; border-radius: 12px; font-size: 15px; font-weight: 600; color: var(--act)">Forget</button></div>
+</sc-for>
+<sc-if value="{{noMemories}}" hint-placeholder-val="{{false}}"><p style="margin: 8px 0 0; font-size: 16px; color: var(--soft)">Nothing remembered yet. Useful details from your chats will be listed here.</p></sc-if>
+</section>
+</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{hasComposer}}" hint-placeholder-val="{{true}}">
+<div class="pg-pad" style="position: relative; width: 100%; max-width: 880px; box-sizing: border-box; margin: {{composerMargin}}; padding: 0 32px 28px; display: flex; flex-direction: column; gap: 16px">
+<div style="background: var(--panel); border: 1px solid var(--line); border-radius: 28px 28px 28px 8px; padding: 16px 16px 12px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: flex-end; gap: 10px">
+<textarea aria-label="Message" rows="{{rows}}" placeholder="Write a message, or add a PDF, TXT or MD file" value="{{draft}}" onChange="{{onDraft}}" style="flex: 1 1 0; min-width: 0; box-sizing: border-box; border: 0; resize: none; background: transparent; padding: 6px 8px; font-size: 18px; line-height: 1.5"></textarea>
+<button onClick="{{send}}" style="flex: none; padding: 0 22px; border-radius: 22px 22px 6px 22px; background: var(--act); color: var(--onact); font-size: 16px; font-weight: 600">Send</button>
+</div>
+<sc-if value="{{hasFileNote}}" hint-placeholder-val="{{false}}"><p role="status" style="margin: 0; padding: 0 8px; font-size: 15px; font-weight: 500; overflow-wrap: anywhere">{{fileNote}}</p></sc-if>
+<sc-if value="{{modelsOpen}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 12px 8px; border-top: 1px solid var(--line)">
+<sc-for list="{{makers}}" as="g" hint-placeholder-count="3">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px"><span style="flex: 0 0 68px; font-size: 14px; color: var(--soft)">{{g.name}}</span>
+<sc-for list="{{g.models}}" as="m" hint-placeholder-count="3"><button onClick="{{m.pick}}" aria-pressed="{{m.on}}" style="padding: 0 14px; border-radius: 22px; font-size: 15px; font-weight: 500; background: {{m.bg}}; color: {{m.fg}}">{{m.name}}</button></sc-for>
+</div>
+</sc-for>
+</div>
+</sc-if>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+<label style="position: relative; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 22px; background: var(--side)"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2V16M2 9H16" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"></path></svg><input type="file" accept=".pdf,.txt,.md" aria-label="Add a file" onChange="{{onFile}}" style="position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer"></label>
+<button onClick="{{toggleModels}}" aria-expanded="{{modelsOpen}}" style="padding: 0 16px; border-radius: 22px; background: var(--side); font-size: 15px; font-weight: 600">{{model}}</button>
+<span aria-hidden="true" style="margin-left: 4px; font-size: 14px; color: var(--soft)">Effort</span>
+<div role="group" aria-label="Effort" style="display: flex; border-radius: 22px; background: var(--side)">
+<button onClick="{{pickLow}}" aria-pressed="{{low.on}}" style="display: flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 22px; font-size: 15px; font-weight: 500; background: {{low.bg}}; color: {{low.fg}}"><svg width="14" height="18" viewBox="0 0 14 18" aria-hidden="true"><ellipse cx="7" cy="13" rx="4" ry="5" fill="currentColor"></ellipse></svg>Low</button>
+<button onClick="{{pickMedium}}" aria-pressed="{{medium.on}}" style="display: flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 22px; font-size: 15px; font-weight: 500; background: {{medium.bg}}; color: {{medium.fg}}"><svg width="16" height="18" viewBox="0 0 16 18" aria-hidden="true"><path d="M8 18V9" stroke="currentColor" stroke-width="2"></path><path d="M8 10C2 10 1 6 1 3C6 3 8 6 8 10C8 7 10 5 15 5C15 9 12 11 8 10Z" fill="currentColor"></path></svg>Medium</button>
+<button onClick="{{pickHigh}}" aria-pressed="{{high.on}}" style="display: flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 22px; font-size: 15px; font-weight: 500; background: {{high.bg}}; color: {{high.fg}}"><svg width="16" height="18" viewBox="0 0 16 18" aria-hidden="true"><path d="M8 18V9" stroke="currentColor" stroke-width="2"></path><circle cx="8" cy="6" r="4" fill="none" stroke="currentColor" stroke-width="3.600" stroke-dasharray="2.600 1.590"></circle></svg>High</button>
+</div>
+<button onClick="{{toggleWeb}}" aria-pressed="{{web}}" style="padding: 0 16px; border-radius: 22px; font-size: 15px; font-weight: 500; background: {{webBg}}; color: {{webFg}}">Web search</button>
+<sc-if value="{{web}}" hint-placeholder-val="{{true}}">
+<select aria-label="Number of web results" value="{{results}}" onChange="{{onResults}}" style="min-height: 44px; padding: 0 8px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); font-size: 15px"><option value="10">10 results</option><option value="25">25 results</option><option value="50">50 results</option></select>
+</sc-if>
+</div>
+</div>
+<sc-if value="{{isHome}}" hint-placeholder-val="{{true}}">
+<div style="display: flex; flex-wrap: wrap; gap: 10px">
+<sc-for list="{{starters}}" as="s" hint-placeholder-count="4"><button onClick="{{s.use}}" style="padding: 0 18px; border-radius: 22px; background: var(--bubble); font-size: 15px; font-weight: 500">{{s.name}}</button></sc-for>
+</div>
+</sc-if>
+</div>
+</sc-if>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"screen":{"editor":"enum","options":["home","chat","project","about"],"default":"home"},"$preview":{"width":1440,"height":920}}'>
+const PAGES = {
+  project: { title: 'Graduate applications', intro: 'Every chat in this project starts with what is on this page.', instructions: 'Keep my voice: plain, specific, no grand claims. Ask before cutting a personal detail. Statements stay under 1,000 words unless I say otherwise.', notes: 'Two schools want the research statement separate from the SOP. Ask for recommendation letters early.', files: [{ name: 'SOP_draft.pdf', size: '184 KB' }, { name: 'CV_current.pdf', size: '96 KB' }, { name: 'lab_shortlist.md', size: '7 KB' }], memory: ['Prefers short openings', 'Research focus is river ecology', 'Uses American spelling'] },
+  about: { title: 'About you', intro: 'Only these basics are shared with every chat and project. Project details stay in their project.', instructions: 'Be direct. Give me the edited version first, then explain what changed.', notes: 'Working on applications and one grant proposal this season.', files: [], memory: ['Writes in English', 'Likes short emails'] }
+};
+class Component extends DCLogic {
+  state = { theme: null, screen: null, project: 'Graduate applications', chat: 'Opening paragraph for SOP', model: 'Claude Opus 5.5', effort: 'high', web: true, results: '10', draft: '', sent: {}, file: null, fileError: '', modelsOpen: false, sideOpen: false, copy: 'Copy paragraph', edits: {}, forgotten: {} };
+  renderVals() {
+    const s = this.state;
+    const theme = s.theme ?? this.props.theme ?? 'light';
+    const screen = s.screen ?? this.props.screen ?? 'home';
+    const go = (to, more) => () => this.setState({ screen: to, sideOpen: false, file: null, fileError: '', ...more });
+    const tone = (on) => ({ on, bg: on ? 'var(--pick)' : 'transparent', fg: on ? 'var(--onpick)' : 'var(--ink)' });
+    const here = (on) => ({ current: on ? 'page' : undefined, bg: on ? 'var(--panel)' : 'transparent' });
+    const isPage = screen === 'project' || screen === 'about';
+    const key = screen === 'about' ? 'about' : s.project;
+    const blank = { title: key, intro: PAGES.project.intro, instructions: '', notes: '', files: [], memory: [] };
+    const base = key === 'about' ? PAGES.about : key === PAGES.project.title ? PAGES.project : blank;
+    const page = { ...base, ...(s.edits[key] || {}) };
+    const edit = (field) => (e) => this.setState({ edits: { ...s.edits, [key]: { ...(s.edits[key] || {}), [field]: e.target.value } } });
+    const memories = page.memory.filter((t) => !s.forgotten[t]).map((t) => ({ text: t, label: 'Forget: ' + t, forget: () => this.setState({ forgotten: { ...s.forgotten, [t]: true } }) }));
+    const model = (name) => ({ name, ...tone(s.model === name), pick: () => this.setState({ model: name, modelsOpen: false }) });
+    const isHome = screen === 'home';
+    const sent = s.sent[s.chat] || [];
+    const onFile = (e) => {
+      const f = e.target.files[0];
+      e.target.value = '';
+      if (!f) return;
+      if (!/\.(pdf|txt|md)$/i.test(f.name)) return this.setState({ file: null, fileError: 'Choose a PDF, TXT or MD file.' });
+      if (f.size >= 10 * 1024 * 1024) return this.setState({ file: null, fileError: f.name + ' is too large. Choose a file under 10 MB.' });
+      if (!isPage) return this.setState({ file: f.name, fileError: '' });
+      const size = Math.max(1, Math.round(f.size / 1024)) + ' KB';
+      this.setState({ fileError: '', edits: { ...s.edits, [key]: { ...(s.edits[key] || {}), files: [...page.files, { name: f.name, size }] } } });
+    };
+    return {
+      themeClass: theme === 'dark' ? 'pg-dark' : 'pg-light',
+      themeLabel: theme === 'dark' ? 'Light mode' : 'Dark mode',
+      toggleTheme: () => this.setState({ theme: theme === 'dark' ? 'light' : 'dark' }),
+      sideOpen: s.sideOpen, sideClass: s.sideOpen ? 'pg-open' : '', toggleSide: () => this.setState({ sideOpen: !s.sideOpen }),
+      isHome, isChat: screen === 'chat', isPage, hasComposer: !isPage,
+      heading: screen === 'chat' ? s.chat : '', isSample: s.chat === 'Opening paragraph for SOP', onFile,
+      hasFileNote: !!(s.file || s.fileError), fileNote: s.fileError || 'Attached: ' + s.file, fileHint: s.fileError || 'PDF, TXT or MD, under 10 MB.',
+      notHome: !isHome, composerMargin: isHome ? '0 auto' : 'auto auto 0', rows: isHome ? 3 : 2,
+      goHome: go('home'), openAbout: go('about'),
+      aboutCurrent: here(screen === 'about').current, aboutBg: here(screen === 'about').bg,
+      projects: [['Graduate applications', 'var(--coral)'], ['Grant proposal', 'var(--leaf)'], ['Job search', 'var(--sun)']].map(([name, tint]) => ({ name, tint, ...here(screen === 'project' && s.project === name), open: go('project', { project: name }) })),
+      chats: ['Opening paragraph for SOP', 'Reply to the committee', 'Resume, one page version', 'Budget table in Python'].map((name) => ({ name, ...here(screen === 'chat' && s.chat === name), open: go('chat', { chat: name }) })),
+      page, memories, noMemories: memories.length === 0, hasFiles: screen === 'project',
+      editInstructions: edit('instructions'), editNotes: edit('notes'),
+      model: s.model, modelsOpen: s.modelsOpen, toggleModels: () => this.setState({ modelsOpen: !s.modelsOpen }),
+      makers: [
+        { name: 'Claude', models: ['Claude Opus 5.5', 'Claude Sonnet 5.5'].map(model) },
+        { name: 'GPT', models: ['GPT 6.2 Sol', 'GPT 6.3 Astra'].map(model) },
+        { name: 'Gemini 4', models: ['Gemini 4 Neon', 'Gemini 4 Carbon', 'Gemini 4 Argon', 'Gemini 4 Hydrogen'].map(model) },
+        { name: 'Mistral', models: ['Mistral Medium 3.5'].map(model) }
+      ],
+      low: tone(s.effort === 'low'), medium: tone(s.effort === 'medium'), high: tone(s.effort === 'high'),
+      pickLow: () => this.setState({ effort: 'low' }), pickMedium: () => this.setState({ effort: 'medium' }), pickHigh: () => this.setState({ effort: 'high' }),
+      web: s.web, webBg: s.web ? 'var(--pick)' : 'var(--side)', webFg: s.web ? 'var(--onpick)' : 'var(--ink)', toggleWeb: () => this.setState({ web: !s.web }),
+      results: s.results, onResults: (e) => this.setState({ results: e.target.value }),
+      draft: s.draft, onDraft: (e) => this.setState({ draft: e.target.value }),
+      sent, isEmpty: s.chat !== 'Opening paragraph for SOP' && sent.length === 0,
+      send: () => {
+        if (!s.draft.trim() && !s.file) return;
+        const chat = isHome ? 'New chat' : s.chat;
+        const text = [s.draft.trim(), s.file && 'Attached: ' + s.file].filter(Boolean).join('\n\n');
+        this.setState({ chat, sent: { ...s.sent, [chat]: [...(isHome ? [] : s.sent[chat] || []), { text }] }, draft: '', file: null, fileError: '', screen: 'chat' });
+      },
+      copyLabel: s.copy,
+      copyDraft: () => { const done = (copy) => this.setState({ copy }); try { navigator.clipboard.writeText("The river I grew up beside turned green every spring, and in my master's thesis I found out why. I traced the bloom to runoff from upstream fields, then built a model that warns towns before it arrives. I want to spend my doctorate making that warning earlier.").then(() => done('Copied'), () => done('Select the text to copy it')); } catch (e) { done('Select the text to copy it'); } },
+      starters: [['Polish an email', 'Polish this email. Keep it short and friendly:\n\n'], ['Draft an SOP', 'Help me draft a statement of purpose for '], ['Tighten a resume', 'Tighten this resume to one page:\n\n'], ['Outline a proposal', 'Outline a proposal for ']].map(([name, text]) => ({ name, use: () => this.setState({ draft: text }) }))
+    };
+  }
+}
+</script>
+</body>
+</html>

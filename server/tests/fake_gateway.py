@@ -42,6 +42,7 @@ class Reply:
     headers: dict[str, str] = field(default_factory=dict)
     finished: bool = True
     gate: asyncio.Event | None = None  # when set, waits here before the last chunk
+    pause: float = 0  # seconds between chunks
 
 
 def _delta(finish: str | None = None, **delta) -> dict:
@@ -105,7 +106,7 @@ class _Body(httpx.AsyncByteStream):
         for n, chunk in enumerate(item.chunks):
             if item.gate and n == len(item.chunks) - 2:
                 await item.gate.wait()
-            await asyncio.sleep(0)
+            await asyncio.sleep(item.pause)
             yield f"data: {json.dumps(chunk)}\n\n".encode()
         self._ended = True
         if item.finished:
