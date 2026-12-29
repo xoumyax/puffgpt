@@ -1,0 +1,9 @@
+[project]
+name = "puffgpt-parser"
+version = "0.1.0"
+description = "Reads PDFs into Markdown. Kept apart so the server never loads PyTorch."
+requires-python = ">=3.13,<3.14"
+dependencies = ["docling==2.159.2", "pypdfium2>=5.16,<6"]
+
+[tool.uv]
+package = false
