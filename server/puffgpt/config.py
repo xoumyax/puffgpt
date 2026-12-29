@@ -123,6 +123,7 @@ def load_settings(repo: Path) -> Settings:
         ngrok_domain=own.get("NGROK_DOMAIN") or None,
         accounts=repo / "accounts.json",
         session_secret=own.get("SESSION_SECRET") or _make_session_secret(repo / ".env"),
+        port=int(own.get("PUFFGPT_PORT") or 8321),
     )
 
 

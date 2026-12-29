@@ -107,6 +107,7 @@ class Store:
         self._mount = mount
         self._lock = threading.RLock()
         self._db: sqlite3.Connection | None = None
+        self._marker: int | None = None  # an open file on the drive, to notice when it was pulled out
 
     @classmethod
     def open(cls, data: Path, mount: Path | None) -> Store:
@@ -124,6 +125,17 @@ class Store:
 
     def available(self) -> bool:
         return self._mounted() and (self.data / MARKER).is_file()
+
+    def stale(self) -> bool:
+        """True if the drive was away, even if it is back: files that were open then stay dead."""
+        with self._lock:
+            if self._db is None or self._marker is None:
+                return True
+            try:
+                os.pread(self._marker, 1, 0)
+                return False
+            except OSError:
+                return True
 
     def _connect(self) -> None:
         db = sqlite3.connect(
@@ -153,6 +165,7 @@ class Store:
                 raise AlreadyRunning from error
             raise
         self._db = db
+        self._marker = os.open(self.data / MARKER, os.O_RDONLY)
 
     def _live(self) -> sqlite3.Connection:
         if self._db is None:
@@ -227,6 +240,12 @@ class Store:
                 except sqlite3.Error:
                     pass
                 self._db = None
+            if self._marker is not None:
+                try:
+                    os.close(self._marker)
+                except OSError:
+                    pass
+                self._marker = None
 
 
 def _statements(script: str) -> Iterator[str]:

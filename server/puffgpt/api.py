@@ -294,9 +294,11 @@ def create_app(
     async def life(_: FastAPI) -> AsyncIterator[None]:
         runner.recover()
         files.resume()
-        looking = asyncio.create_task(first_look())
+        beside = [asyncio.create_task(job()) for job in (first_look, *app.state.beside)]
         yield
-        looking.cancel()
+        for task in beside:
+            task.cancel()
+        await asyncio.wait(beside)
         await runner.close()
         await files.close()
         await http.aclose()
@@ -304,6 +306,7 @@ def create_app(
 
     app = FastAPI(lifespan=life, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.parts = parts
+    app.state.beside = []  # jobs that run for as long as the server does
     app.add_middleware(
         Gate, accounts=accounts, page=page,
         origins={f"http://localhost:{settings.port}", f"http://127.0.0.1:{settings.port}"}

@@ -86,7 +86,7 @@ def test_models():
         "opus-5.5", "gpt-6.2-sol", "gemini-4-neon", "gemini-4-hydrogen"}  # measured, see spec section 2
 
 
-@pytest.mark.parametrize("name", ["tamu.env", ".env", ".env.new", "accounts.json"])
+@pytest.mark.parametrize("name", ["tamu.env", ".env", ".env.new", "accounts.json", "accounts.json.lock", "accounts.json.new", "running.json"])
 def test_secret_files_are_ignored_by_git(name):
     import subprocess
 

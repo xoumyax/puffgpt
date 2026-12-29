@@ -116,6 +116,9 @@ class Accounts:
     def people(self) -> list[Person]:
         return [self._person(p) for p in self._data()["people"]]
 
+    def has(self, name: str) -> bool:
+        return self._find(self._data(), name) is not None
+
     @property
     def is_open(self) -> bool:
         return len(self.people) < MOST_PEOPLE
