@@ -30,6 +30,9 @@ CODE_SECONDS = 86400
 CODE_LETTERS = "ABCDEFGHJKMNPQRSTVWXYZ23456789"  # nothing that looks like something else
 SHORTEST, LONGEST = 12, 200
 FREE_TRIES, TRY_EVERY = 5, 10
+ALL_FREE, ALL_EVERY = 30, 1  # for everyone who guesses, whatever names they use
+FORGET = 3600  # seconds without a try
+DEVICE_SECONDS = 365 * 86400
 
 NO_MATCH = "That name and password do not match."
 BAD_CODE = "That sign-up code is wrong, used or expired."
@@ -73,7 +76,7 @@ class Accounts:
         # Checked for unknown names too, so a wrong name takes as long as a wrong password
         self._nobody = self._hasher.hash(secrets.token_hex(16))
         self._hashing = threading.Lock()  # each check takes 64 MB, so one at a time
-        self._tries: dict[str, tuple[int, float]] = {}
+        self._tries: dict[tuple, tuple[int, float]] = {}
         self._trying = threading.Lock()
         self._seen: tuple[tuple, dict] | None = None
 
@@ -125,16 +128,25 @@ class Accounts:
 
     # The brake
 
-    def _try(self, who: str) -> None:
-        """Counts a try before it is checked, so many at once cannot slip through."""
+    def _try(self, *limits: tuple[tuple, int, int]) -> None:
+        """Counts a try before it is checked, so many at once cannot slip through.
+
+        Each limit is who it is for, how many tries are free, and the seconds between tries after that.
+        """
         with self._trying:
             now = self._clock()
-            count, last = self._tries.get(who, (0, 0.0))
-            if count >= FREE_TRIES and now - last < TRY_EVERY:
-                raise TooSoon(math.ceil(TRY_EVERY - (now - last)))
-            self._tries[who] = (count + 1, now)
+            self._tries = {who: seen for who, seen in self._tries.items() if now - seen[1] < FORGET}
+            wait = 0.0
+            for who, free, every in limits:
+                count, last = self._tries.get(who, (0, 0.0))
+                if count >= free:
+                    wait = max(wait, every - (now - last))
+            if wait > 0:
+                raise TooSoon(math.ceil(wait))
+            for who, _, _ in limits:
+                self._tries[who] = (self._tries.get(who, (0, 0.0))[0] + 1, now)
 
-    def _passed(self, who: str) -> None:
+    def _passed(self, who: tuple) -> None:
         with self._trying:
             self._tries.pop(who, None)
 
@@ -163,11 +175,11 @@ class Accounts:
             raise Refused(403, "Sign-up is closed.")
         if not 1 <= len(name) <= 40 or not name.isprintable():
             raise Refused(422, "Choose a name of 1 to 40 characters.")
-        self._try("*")
         wanted = _code_hash(code)
         if not any(hmac.compare_digest(c["hash"], wanted) and c["until"] > self._clock() for c in self._data()["codes"]):
+            # Only wrong codes are counted: a code is far too long to guess in a day, and a right one must not wait
+            self._try((("code",), FREE_TRIES, TRY_EVERY))
             raise Refused(403, BAD_CODE)
-        self._passed("*")
         hashed = self._hash(password)
         with self._change() as data:  # check again: someone else may have been quicker
             if len(data["people"]) >= MOST_PEOPLE:
@@ -181,10 +193,23 @@ class Accounts:
             data["codes"] = [c for c in data["codes"] if c["hash"] != wanted]
         return self._person(row)
 
-    def log_in(self, name: str, password: str) -> Person:
+    def device(self, person: Person) -> str:
+        """Marks a browser that this person has used. It opens nothing: it only keeps strangers' guesses from counting here."""
+        return f"{person.id}.{self._sign('device:' + person.id)}"
+
+    def _knows(self, device: str | None, id: str) -> bool:
+        return hmac.compare_digest((device or "").encode("utf-8", "replace"), f"{id}.{self._sign('device:' + id)}".encode())
+
+    def log_in(self, name: str, password: str, device: str | None = None) -> Person:
         row = self._find(self._data(), name)
-        who = row["id"] if row else "*"
-        self._try(who)
+        # A new password changes the generation, so it also ends the waiting. Names nobody has are counted the same way.
+        made = row["generation"] if row else 1
+        if row and self._knows(device, row["id"]):
+            who = ("device", row["id"], made)
+            self._try((who, FREE_TRIES, TRY_EVERY))
+        else:
+            who = ("name", _same(name), made)
+            self._try((who, FREE_TRIES, TRY_EVERY), (("anyone",), ALL_FREE, ALL_EVERY))
         with self._hashing:
             try:
                 self._hasher.verify(row["hash"] if row else self._nobody, password[: LONGEST + 1])
@@ -203,7 +228,6 @@ class Accounts:
             row = self._find(data, name)
             row["hash"] = hashed
             row["generation"] += 1
-        self._passed(row["id"])
 
     # Sessions
 

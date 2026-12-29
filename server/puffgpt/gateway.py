@@ -19,10 +19,13 @@ TIMEOUT = httpx.Timeout(150, connect=15)
 HOLD = 160  # characters to look at before showing a reply that starts like an error
 
 _SPENT = re.compile(
-    r"budget has been exceeded|daily\b.*\blimit|limit\b.*\bdaily|allowance|usage limit|quota"
+    r"budget has been exceeded|daily\b.*\b(?:limit|quota)|(?:limit|quota)\b.*\bdaily|allowance|usage limit"
     r"|payment required|insufficient\s+(?:\w+\s+)?(?:credit|balance|funds|quota)",
     re.S,
 )
+# These errors may repeat the person's own words, so only an exact phrase says that a key is spent
+_REQUEST_CODES = (400, 404, 413, 422)
+_SURELY_SPENT = re.compile(r"budget has been exceeded|daily\b.{0,20}\blimit (?:reached|exceeded)")
 _BRIEF = re.compile(r"rate limit|per minute")
 _TOO_LONG = re.compile(r"context (?:length|window)|prompt is too long|too many tokens")
 _INNER_CODE = re.compile(r"error code:?\s*(\d{3})|\b(\d{3}) (?:client|server) error")
@@ -104,17 +107,24 @@ class Done:
 
 def classify(status: int, text: str) -> Failure:
     words = text.lower()
-    spent = _SPENT.search(words)
-    if _BRIEF.search(words) or (spent and "minute" in words):
+    inner = _INNER_CODE.search(words) if status == 200 else None  # an error dressed as a reply
+    code = int(inner[1] or inner[2]) if inner else status
+    if code in _REQUEST_CODES:
+        spent = brief = False
+        if _SURELY_SPENT.search(words):
+            return Failure.ALLOWANCE
+    else:
+        # Providers say "quota" for their own brief limits, with a 429. Resting every key for that would help nobody.
+        spent = bool(_SPENT.search(words)) or ("quota" in words and code != 429)
+        brief = bool(_BRIEF.search(words)) or ("minute" in words and (spent or "quota" in words))
+    if brief:
         return Failure.RATE
     if spent or status == 402:
         return Failure.ALLOWANCE
     if _TOO_LONG.search(words):
         return Failure.REQUEST
-    if status == 200:  # an error dressed as a reply; the real code may be in the words
-        inner = _INNER_CODE.search(words)
+    if status == 200:
         if inner:
-            code = int(inner[1] or inner[2])
             # a 401 in here can be TAMU's own login to a provider, so do not reject the key for it
             return Failure.UNKNOWN if code in (200, 401) else classify(code, "")
         return Failure.TRANSIENT if "network error" in words else Failure.UNKNOWN

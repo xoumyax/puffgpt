@@ -1,5 +1,7 @@
 import asyncio
 import json
+import sqlite3
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -20,6 +22,7 @@ from puffgpt.search import Page, SearchDown
 
 KEYS = [ApiKey(n, f"sk-fake-{n}") for n in (10, 9, 8)]
 MODELS = load_models(Path(__file__).parents[1] / "models.toml")
+RESET = datetime(2027, 1, 11, 0, 5, tzinfo=UTC).timestamp()
 SPENT = "Budget has been exceeded! Max budget: 10.0"
 
 
@@ -220,6 +223,105 @@ async def test_rate_limit_backs_off(run):
     assert run.clock.slept == [2, 4, 8] and run.states()[10] == "cooling"
 
 
+async def test_a_limit_on_every_key_is_not_the_keys_fault(run):
+    run.script(*[error(429, "Resource has been exhausted (e.g. check quota).")] * 6, reply("ok"))
+    row, _ = await run.send()
+    assert (row["status"], row["note"]) == ("failed", "TAMU is not answering right now. Try again in a moment.")
+    assert run.keys == [10] * 4 + [9, 8] and run.clock.slept == [2, 4, 8]
+    assert set(run.states().values()) == {"ready"}  # so another model can answer at once
+    assert (await run.send())[0]["status"] == "done"
+
+
+async def test_keys_that_were_refused_for_a_moment_come_back(run):
+    run.script(*[error(401, "token is invalid")] * 3, reply("ok"))
+    row, _ = await run.send()
+    assert row["status"] == "done" and set(run.states().values()) == {"ready"}
+
+
+async def test_refused_keys_come_back_although_another_key_is_spent(run):
+    run.script(error200(SPENT), *[error(401, "token is invalid")] * 2, reply("ok"))
+    row, _ = await run.send()
+    assert row["status"] == "done" and run.states() == {10: "spent", 9: "ready", 8: "ready"}
+
+
+async def test_keys_that_stay_refused_are_asked_about_once_a_message(run):
+    run.script(*[error(401, "token is invalid")] * 6)
+    row, _ = await run.send()
+    assert (row["status"], row["note"]) == ("waiting", "No TAMU key is working. Check the keys in tamu.env.")
+    assert len(run.fake.requests) == 6
+    run.script(reply("ok"))
+    assert (await run.send())[0]["status"] == "done"
+
+
+async def test_a_reply_that_cannot_be_saved_still_ends(run, monkeypatch):
+    chat, real = run.chat(), run.runner._write
+
+    def full(turn):
+        raise sqlite3.OperationalError("database or disk is full")
+
+    monkeypatch.setattr(run.runner, "_write", full)
+    run.script(reply("Dear Professor Lee"))
+    turn = await run.runner.send(chat, "Hi", [])
+    async with asyncio.timeout(5):
+        events = [e async for _, e in turn.events()]
+    assert events[-1]["type"] == "end" and said(events) == "Dear Professor Lee"
+    assert run.runner.active(chat) is None and run.runner.unsaved(turn.message_id) is turn
+    monkeypatch.setattr(run.runner, "_write", real)
+    run.runner.flush()
+    assert (run.row(turn)["text"], run.row(turn)["status"]) == ("Dear Professor Lee", "done")
+    assert run.runner.unsaved(turn.message_id) is None
+    run.script(reply("ok"))
+    assert (await run.send(chat=chat))[0]["status"] == "done"
+
+
+async def test_nothing_that_goes_wrong_at_the_end_keeps_a_chat_busy(run, monkeypatch):
+    def broken(turn, last=False):
+        raise RuntimeError
+
+    chat = run.chat()
+    run.script(reply("Dear Professor Lee"))
+    monkeypatch.setattr(run.runner, "_save", broken)
+    turn = await run.runner.send(chat, "Hi", [])
+    async with asyncio.timeout(5):
+        events = [e async for _, e in turn.events()]
+    assert events[-1]["type"] == "end" and run.runner.active(chat) is None
+
+
+async def test_a_chat_that_cannot_be_named_is_still_answered(run, monkeypatch):
+    def gone(*_):
+        raise sqlite3.OperationalError("disk I/O error")
+
+    monkeypatch.setattr(run.runner, "_name", gone)
+    run.script(reply("ok"))
+    chat = run.chat()
+    assert (await run.send(chat=chat))[0]["status"] == "done" and run.runner.active(chat) is None
+
+
+async def test_an_emoji_that_arrives_in_two_halves_is_saved_whole(run):
+    whole = reply("....")
+    whole.chunks[0:1] = [{"choices": [{"delta": {"content": half}}]} for half in ("Well done \ud83c", "\udf31")]
+    run.script(whole)
+    row, _ = await run.send()
+    assert (row["status"], row["text"]) == ("done", "Well done \U0001f331")
+
+
+async def test_the_next_message_saves_an_earlier_reply_first(run, monkeypatch):
+    chat, real = run.chat(), run.runner._write
+
+    def full(turn):
+        raise sqlite3.OperationalError("database or disk is full")
+
+    monkeypatch.setattr(run.runner, "_write", full)
+    run.script(reply("The first reply"), reply("The second reply"))
+    turn = await run.runner.send(chat, "Hi", [])
+    async with asyncio.timeout(5):
+        [e async for _, e in turn.events()]
+    monkeypatch.setattr(run.runner, "_write", real)
+    await run.send("Go on", chat=chat)
+    assert [t for _, t, _ in run.messages(chat)] == ["Hi", "The first reply", "Go on", "The second reply"]
+    assert "The first reply" in json.dumps(run.fake.requests[-1].json["messages"])
+
+
 async def test_retry_after_is_used_unless_long(run):
     run.script(error(429, "slow", retry_after="5"), error(429, "slow", retry_after="600"), reply("ok"))
     await run.send()
@@ -255,7 +357,7 @@ async def test_no_keys_left(run):
     run.script(*[error200(SPENT)] * 3)
     chat = run.chat()
     row, events = await run.send(chat=chat)
-    assert (row["status"], row["ready_at"], events[-1]["ready_at"]) == ("waiting", run.clock() + 3600, run.clock() + 3600)
+    assert (row["status"], row["ready_at"], events[-1]["ready_at"]) == ("waiting", RESET, RESET)
     assert run.messages(chat) == [("user", "Write to Prof Lee", "done"), ("assistant", "", "waiting")]
     run.clock.set("2027-01-11 00:06")
     run.script(reply("Here it is"))
@@ -370,6 +472,19 @@ async def test_long_paste_becomes_file(run):
     said, *_ = run.messages(chat)
     assert said[1] == text[:200] + "…"
     assert text[:50_000] in run.fake.requests[0].json["messages"][0]["content"]
+
+
+@pytest.mark.parametrize("start,kept", [
+    ("\x1b[1mBold", "[1mBold"), ("One\x0bTwo\x0cThree\r\nFour\rFive", "One\nTwo\nThree\nFour\nFive"), ("%PDF-1.7", "%PDF-1.7"),
+    ("half an emoji \ud83d", "half an emoji \ufffd"), ("nothing\x00here", "nothinghere")])
+async def test_whatever_is_pasted_is_taken(run, start, kept):
+    run.script(reply("Read it"), reply("Read it"))
+    chat = run.chat()
+    await run.send(f"{start} The river", chat=chat)
+    assert run.messages(chat)[0][1] == f"{kept} The river"
+    await run.send(start + " The river runs on." * 3000, chat=chat)
+    file = run.store.rows("select * from file")[0]
+    assert (file["name"], file["status"]) == ("Pasted text.txt", "ready") and file["text"].startswith(f"{kept} The river runs on.")
 
 
 async def test_files_are_tied_to_their_message(run):
@@ -556,4 +671,9 @@ async def test_the_log_holds_no_message_text(run, caplog):
     await run.send("my private river letter")
     run.script(error(429, "Daily usage limit reached"), reply("ok"))
     await run.send("my private river letter")
-    assert "private" not in caplog.text and "Daily usage limit reached" in caplog.text and "sk-" not in caplog.text
+    run.script(*[error(403, "Strange trouble with 'my private river letter' again")] * 2)
+    await run.send("my private river letter")
+    run.script(error200("My private river letter: daily limit reached"), reply("🚫 **Error**: my private river letter"), reply("ok"))
+    await run.send("my private river letter")
+    assert "private" not in caplog.text and "river" not in caplog.text
+    assert "Daily usage limit reached" in caplog.text and "sk-" not in caplog.text

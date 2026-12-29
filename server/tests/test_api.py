@@ -1,6 +1,8 @@
 import asyncio
 import json
 import re
+import sqlite3
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -13,6 +15,7 @@ from puffgpt.api import create_app
 from puffgpt.config import ApiKey, Settings
 
 GOOD = "river stones 2027"
+RESET = datetime(2027, 1, 11, 0, 5, tzinfo=UTC).timestamp()
 HERE = {"origin": "http://localhost:8321"}
 SECRETS = ("sk-fake", "ls-fake-secret", "s" * 43, GOOD, "$argon2id$")
 
@@ -162,6 +165,34 @@ def test_wrong_passwords_slow_down(box, ann, ben):
     assert stranger.ask("POST", "/api/login", {"name": "Ben", "password": GOOD}).status_code == 200
     box.clock.now += 10
     assert stranger.ask("POST", "/api/login", {"name": "Ann", "password": GOOD}).status_code == 200
+
+
+def test_a_browser_that_logged_in_before_is_not_locked_out(box, ann):
+    stranger = box.person()
+    first = stranger.ask("POST", "/api/login", {"name": "Ann", "password": GOOD}, headers={"x-forwarded-proto": "https"})
+    known = next(c for c in first.headers.get_list("set-cookie") if c.startswith("puffgpt-device="))
+    assert all(rule in known.lower() for rule in ("httponly", "secure", "samesite=lax", "path=/api/login"))
+    joined = ann.ask("POST", "/api/login", {"name": "Ann", "password": GOOD}).headers.get_list("set-cookie")
+    assert [c.split("=")[0] for c in joined] == ["puffgpt", "puffgpt-device"]  # the session comes first
+    for _ in range(6):
+        stranger.ask("POST", "/api/login", {"name": "Ann", "password": "wrong password"})
+    assert stranger.ask("POST", "/api/login", {"name": "Ann", "password": GOOD}).status_code == 429
+    device = {"cookie": known.split(";")[0]}
+    assert stranger.ask("POST", "/api/login", {"name": "Ann", "password": GOOD}, headers=device).status_code == 200
+    assert stranger.ask("GET", "/api/state", headers=device).status_code == 401
+
+
+def test_a_reply_that_could_not_be_saved_is_still_shown(box, ann, monkeypatch):
+    def full(turn):
+        raise sqlite3.OperationalError("database or disk is full")
+
+    monkeypatch.setattr(box.parts.runner, "_write", full)
+    box.fake.script = [reply("Dear Professor Lee")]
+    chat = ann.chat()
+    ann.say(chat)
+    shown = ann.ok("GET", f"/api/chats/{chat}")
+    assert shown["turn_id"] is None
+    assert (shown["messages"][-1]["text"], shown["messages"][-1]["status"]) == ("Dear Professor Lee", "done")
 
 
 def test_logout(box, ann, ben):
@@ -329,9 +360,9 @@ def test_continue_and_again(box, ann):
 def test_no_credit_left(box, ann):
     box.fake.script = [error200("Budget has been exceeded")] * 2
     _, events = ann.say(ann.chat())
-    assert events[-1]["status"] == "waiting" and events[-1]["ready_at"] == box.clock() + 3600
+    assert events[-1]["status"] == "waiting" and events[-1]["ready_at"] == RESET
     credit = ann.ok("GET", "/api/state")["credit"]
-    assert credit["left"] == 0 and credit["ready_at"] == box.clock() + 3600
+    assert credit["left"] == 0 and credit["ready_at"] == RESET
 
 
 @pytest.mark.parametrize("body", [{"text": "  ", "file_ids": []}, {"text": 5, "file_ids": []}, {}, {"text": "a", "file_ids": [], "more": 1}])
@@ -558,3 +589,13 @@ def test_restart_picks_up_where_it_was(box, ann, tmp_path):
     box.parts.runner.recover()
     assert ann.ok("GET", f"/api/chats/{chat}")["messages"][1]["status"] == "cut_off"
     assert Path(box.parts.accounts.path).exists()
+
+
+def test_a_message_with_half_an_emoji_is_taken(box, ann):
+    box.fake.script = [reply("ok")]
+    chat = ann.chat()
+    answer = ann.ask("POST", f"/api/chats/{chat}/messages", content=b'{"text": "Hi \\ud83d there"}',
+                     headers={"content-type": "application/json"})
+    assert answer.status_code == 200, answer.text
+    ann.events(answer.json()["turn_id"])
+    assert ann.ok("GET", f"/api/chats/{chat}")["messages"][0]["text"] == "Hi \ufffd there"

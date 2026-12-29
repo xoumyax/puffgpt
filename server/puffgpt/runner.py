@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
+import sqlite3
 import textwrap
 import time
 import uuid
@@ -16,7 +18,7 @@ from sqlite3 import Row
 from .catalog import Catalog
 from .config import ApiKey, Model, where
 from .context import INPUT_CAP, SEARCH_CAP, TALK_MIN, Context, reference
-from .files import Files, count_tokens
+from .files import Files, count_tokens, tidy, whole
 from .gateway import Done, Failure, Gateway, GatewayError, ModelInfo, Text, Thinking
 from .keypool import KeyPool, NoKeyReady
 from .search import WEB_SEARCH_TOOL, SearchDown, WebSearch
@@ -46,7 +48,15 @@ NOT_ANSWERING = "TAMU is not answering right now. Try again in a moment."
 ALL_THINKING = "The model used all its room for thinking. Try again, or choose a lower effort."
 NO_KEYS = "No TAMU key is working. Check the keys in tamu.env."
 NO_VAULT = "Vault is disconnected"
+NOT_SAVED = "Vault did not take this reply. Saving is tried again."
+NOT_STORED = (VaultMissing, sqlite3.Error)
 WENT_WRONG = "Something went wrong on this Mac. Try again."
+
+
+def _without(words: str, messages: list[dict]) -> str:
+    """The words of an error, leaving out every word that is also in the messages."""
+    sent = " ".join(str(m.get("content") or "") for m in messages).lower()
+    return re.sub(r"\w+", lambda w: "…" if w[0].lower() in sent else w[0], words)
 
 
 class Busy(Exception):
@@ -86,7 +96,7 @@ class Turn(_Sink):
         self.task: asyncio.Task | None = None
         self.save: Callable[[], None] = lambda: None
         self._gap = False
-        self._no_vault_said = False
+        self._not_saved_said = False
         self._events: list[dict] = []
         self._changed = asyncio.Event()
 
@@ -106,10 +116,10 @@ class Turn(_Sink):
         self.emit({"type": "text", "text": text})
         self.save()
 
-    def no_vault(self) -> None:
-        if not self._no_vault_said:
-            self._no_vault_said = True
-            self.emit({"type": "notice", "text": NO_VAULT})
+    def not_saved(self, why: str) -> None:
+        if not self._not_saved_said:
+            self._not_saved_said = True
+            self.emit({"type": "notice", "text": why})
 
     async def events(self, after: int = 0) -> AsyncIterator[tuple[int, dict]]:
         n = after
@@ -144,16 +154,18 @@ class Runner:
     async def send(self, chat_id: str, text: str, file_ids: list[str]) -> Turn:
         chat, turn = self._claim(chat_id)
         try:
-            text = text.strip()
+            text = tidy(text).strip()
             if count_tokens(text) > TALK_MIN:
-                file_ids = [*file_ids, await self._files.add(
-                    chat["user_id"], "Pasted text.txt", text.encode(), chat_id=chat_id)]
+                file_ids = [*file_ids, self._files.add_text(chat["user_id"], "Pasted text.txt", text, chat_id=chat_id)]
                 text = text[:200] + "…"
             self._insert(turn, text, file_ids)
         except BaseException:
             del self._active[chat_id]
             raise
-        self._name(chat, text, file_ids)
+        try:
+            self._name(chat, text, file_ids)
+        except NOT_STORED:
+            pass  # the message is saved, so answer it
         return self._start(turn, lambda: self._answer(turn))
 
     async def again(self, message_id: str) -> Turn:
@@ -177,7 +189,7 @@ class Runner:
         chat, turn = self._claim(chat_id)
         try:
             file = self._store.rows("select * from file where id=? and user_id=?", (file_id, chat["user_id"]))[0]
-            question = question.strip()[: TALK_MIN * 4] or "Read the whole file and tell me what matters in it."
+            question = tidy(question).strip()[: TALK_MIN * 4] or "Read the whole file and tell me what matters in it."
             self._insert(turn, question, [])
         except BaseException:
             del self._active[chat_id]
@@ -189,6 +201,14 @@ class Runner:
 
     def active(self, chat_id: str) -> Turn | None:
         return self._active.get(chat_id)
+
+    def unsaved(self, message_id: str) -> Turn | None:
+        """A reply that has ended but is not on the drive yet."""
+        return self._unsaved.get(message_id)
+
+    @property
+    def behind(self) -> bool:
+        return bool(self._unsaved or self._uncharged)
 
     def stop(self, turn_id: str) -> None:
         turn = self._turns.get(turn_id)
@@ -219,7 +239,7 @@ class Runner:
             return c.execute("update message set status='cut_off' where status='streaming'").rowcount
 
     def flush(self) -> None:
-        """Vault is back: save what could not be saved."""
+        """Save what could not be saved before. Whatever fails stays for the next time."""
         while self._uncharged:
             self._pool.charge(*self._uncharged[0])
             self._uncharged.pop(0)
@@ -230,6 +250,7 @@ class Runner:
     def _claim(self, chat_id: str, row: Row | None = None) -> tuple[Row, Turn]:
         if chat_id in self._active:
             raise Busy
+        self.flush()  # the model must see the reply before this one
         chat = self._store.rows("select * from chat where id=?", (chat_id,))[0]
         turn = self._active[chat_id] = Turn(chat_id, chat["user_id"])
         if row:
@@ -240,6 +261,7 @@ class Runner:
         return chat, turn
 
     def _last_reply(self, message_id: str) -> Row:
+        self.flush()
         rows = self._store.rows(
             "select * from message m where id=? and role='assistant' "
             "and seq = (select max(seq) from message where chat_id=m.chat_id)", (message_id,))
@@ -299,22 +321,24 @@ class Runner:
         except Exception as error:
             log.error("A reply failed: %s at %s", type(error).__name__, where(error))
             turn.status, turn.note = "cut_off" if turn.text else "failed", WENT_WRONG
-        self._save(turn, last=True)
-        del self._active[turn.chat_id]
-        end = {"type": "end", "status": turn.status, "message_id": turn.message_id}
-        if turn.note:
-            end["note"] = turn.note
-        if turn.ready_at:
-            end["ready_at"] = turn.ready_at
-        turn.emit(end)
+        try:
+            self._save(turn, last=True)
+        finally:  # whatever happens, the chat must be free again
+            del self._active[turn.chat_id]
+            end = {"type": "end", "status": turn.status, "message_id": turn.message_id}
+            if turn.note:
+                end["note"] = turn.note
+            if turn.ready_at:
+                end["ready_at"] = turn.ready_at
+            turn.emit(end)
 
     # Saving
 
     def _save(self, turn: Turn, last: bool = False) -> None:
         try:
             self._write(turn)
-        except VaultMissing:
-            turn.no_vault()
+        except NOT_STORED as error:
+            turn.not_saved(NO_VAULT if isinstance(error, VaultMissing) else NOT_SAVED)
             if last:
                 self._unsaved[turn.message_id] = turn
 
@@ -323,7 +347,7 @@ class Runner:
             found = c.execute(
                 "update message set text=?, status=?, note=?, model=?, effort=?, key_number=?, tokens_in=?, tokens_out=?, "
                 "cost=?, ready_at=? where id=?",
-                (turn.text, turn.status, turn.note, turn.model, turn.effort, turn.key_number, turn.tokens_in,
+                (whole(turn.text), turn.status, whole(turn.note), turn.model, turn.effort, turn.key_number, turn.tokens_in,
                  turn.tokens_out, turn.cost, turn.ready_at, turn.message_id)).rowcount
             if found:
                 c.executemany(
@@ -340,7 +364,7 @@ class Runner:
         spend = (key, user_id, model.slug, info, tokens_in, tokens_out)
         try:
             self._pool.charge(*spend)
-        except VaultMissing:
+        except NOT_STORED:
             self._uncharged.append(spend)
 
     # One reply
@@ -399,7 +423,7 @@ class Runner:
         try:
             with self._store.write() as c:
                 c.executemany("update file set searched=1 where id=?", [(id,) for id in ids])
-        except VaultMissing:
+        except NOT_STORED:
             pass
 
     async def _wait_for_files(self, turn: Turn) -> None:
@@ -443,15 +467,22 @@ class Runner:
         info = await self.catalog.info(model.gateway_id)
         size = sum(count_tokens(m.get("content") or "") for m in messages) + 200 * len(tools or ())
         most = max_tokens or model.max_tokens[effort]
-        odd: dict[int, tuple[ApiKey, GatewayError]] = {}  # keys that gave an error nobody recognises
+        # Keys that hit a limit or gave an error nobody recognises. They only rest if another key does better:
+        # when none does, the keys are not to blame.
+        odd: dict[int, tuple[ApiKey, GatewayError]] = {}
         hurried = tried = 0
+        asked = False
         while True:
             try:
                 key, wait = self._pool.pick(info.allowance, size, odd)
             except NoKeyReady:
                 if odd:
                     raise next(reversed(odd.values()))[1] from None
-                raise
+                if asked or not any(k.state == "rejected" for k in self._pool.status().keys):
+                    raise
+                asked = True  # TAMU may have refused good keys for a moment, so ask it again
+                await self.catalog.refresh()
+                continue
             if wait:
                 await self._sleep(wait)
                 continue
@@ -480,10 +511,10 @@ class Runner:
             except GatewayError as error:
                 if shown or thought or error.ran_out:
                     self._charge(sink, user_id, key, model, info, error.tokens_in, error.tokens_out)
-                # An error about the message itself may repeat the message, so only its kind is logged
+                # An error about the message itself may repeat it, so only its kind is logged
                 about_the_key = error.failure not in (Failure.REQUEST, Failure.TRANSIENT)
                 log.info("Key %s, %s: %s %s %s", key.number, model.slug, error.failure, error.status,
-                         error.message[:200] if about_the_key else "")
+                         _without(error.message[:200], messages) if about_the_key else "")
                 if shown:
                     self._pool.report(key, info.allowance, error.failure, error.retry_after)
                     raise
@@ -491,14 +522,13 @@ class Runner:
                     self._pool.report(key, info.allowance, error.failure)
                     hurried = 0
                 elif error.failure is Failure.RATE:
-                    if hurried < 3 and (error.retry_after or 0) <= LONGEST_WAIT:
+                    if hurried < 3 and not odd and (error.retry_after or 0) <= LONGEST_WAIT:
                         hurried += 1
                         await self._sleep(error.retry_after or 2**hurried)
                     else:
-                        self._pool.report(key, info.allowance, error.failure, error.retry_after)
-                        hurried = 0
+                        odd[key.number] = (key, error)
                 elif error.failure is Failure.UNKNOWN:
-                    if any(error.message == earlier.message for _, earlier in odd.values()):
+                    if any(error.message == e.message for _, e in odd.values() if e.failure is Failure.UNKNOWN):
                         raise
                     odd[key.number] = (key, error)
                 elif error.ran_out and min(most * 2, MOST_OUTPUT) > most * 1.1:
@@ -572,7 +602,7 @@ class Runner:
                         c.execute("update chat set title=? where id=? and title=?", (title, chat["id"], first))
                     if turn := self._active.get(chat["id"]):
                         turn.emit({"type": "title", "title": title})
-            except (GatewayError, NoKeyReady, VaultMissing):
+            except (GatewayError, NoKeyReady, *NOT_STORED):
                 pass
 
         task = asyncio.create_task(better())

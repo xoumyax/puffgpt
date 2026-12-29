@@ -140,19 +140,83 @@ def test_wrong_passwords_slow_down(accounts, clock):
     assert accounts.log_in("Ann", GOOD)
 
 
-def test_unknown_names_and_codes_share_a_limit(accounts):
+def outcome(act):
+    try:
+        act()
+    except TooSoon:
+        return "wait"
+    except Refused as refused:
+        return refused.status
+    return "in"
+
+
+def test_a_known_device_gets_in_while_a_stranger_guesses(accounts, clock):
+    device = accounts.device(join(accounts))
+    for _ in range(60):
+        clock.now += 1
+        outcome(lambda: accounts.log_in("Ann", "wrong password"))
+        assert outcome(lambda: accounts.log_in("Ann", GOOD, device)) == "in"
+    assert outcome(lambda: accounts.log_in("Ann", GOOD)) == "wait"
+
+
+def test_a_known_device_has_a_limit_of_its_own_and_opens_nothing(accounts):
+    ann, ben = join(accounts), join(accounts, "Ben")
+    mine, his = accounts.device(ann), accounts.device(ben)
+    assert mine != his and accounts.read(mine) is None
+    assert [outcome(lambda: accounts.log_in("Ann", "wrong password", mine)) for _ in range(6)] == [401] * 5 + ["wait"]
+    assert outcome(lambda: accounts.log_in("Ann", GOOD)) == "in"
+    for device in (his, "", "é", None):  # these count as no known device
+        outcome(lambda: [accounts.log_in("Ann", "wrong password", device)])
+    assert outcome(lambda: accounts.log_in("Ann", "wrong password", his)) == 401
+    assert outcome(lambda: accounts.log_in("Ann", GOOD, his)) == "wait"
+
+
+def test_a_new_password_ends_the_waiting(accounts, tmp_path, clock):
+    device = accounts.device(join(accounts))
+    for known in (None, device):
+        for _ in range(5):
+            outcome(lambda: accounts.log_in("Ann", "wrong password", known))
+    Accounts(tmp_path / "accounts.json", "s" * 43, clock).reset_password("Ann", "new river stones")
+    assert outcome(lambda: accounts.log_in("Ann", "new river stones")) == "in"
+    assert outcome(lambda: accounts.log_in("Ann", "new river stones", device)) == "in"
+
+
+def test_the_waiting_does_not_tell_which_names_exist(accounts, clock):
     join(accounts)
-    for n in range(3):
-        with refused(401):
-            accounts.log_in(f"guess{n}", GOOD)
-    for _ in range(2):
-        with refused(403):
-            accounts.sign_up("Ben", GOOD, "AAAAA-AAAAA")
-    with pytest.raises(TooSoon):
-        accounts.log_in("guess9", GOOD)
-    with pytest.raises(TooSoon):
-        accounts.sign_up("Ben", GOOD, "AAAAA-AAAAA")
-    assert accounts.log_in("Ann", GOOD)
+    seen = {name: [] for name in ("Nobody", "Ann", "Somebody")}
+    for _ in range(14):
+        clock.now += 1
+        for name, results in seen.items():
+            results.append(outcome(lambda: accounts.log_in(name, "wrong password")))
+    assert seen["Ann"] == seen["Nobody"] == seen["Somebody"] and "wait" in seen["Ann"]
+
+
+def test_guessing_many_names_is_slowed_down_too(accounts, clock):
+    device = accounts.device(join(accounts))
+    tries = [outcome(lambda: accounts.log_in(f"guess{n}", GOOD)) for n in range(40)]
+    assert tries == [401] * 30 + ["wait"] * 10
+    assert outcome(lambda: accounts.log_in("Ann", GOOD, device)) == "in"
+    clock.now += 1
+    assert [outcome(lambda: accounts.log_in(f"more{n}", GOOD)) for n in range(2)] == [401, "wait"]
+
+
+def test_names_that_strangers_make_up_are_not_kept_for_ever(accounts, clock):
+    join(accounts)
+    for n in range(200):
+        clock.now += 60
+        outcome(lambda: accounts.log_in(f"guess{n}", "wrong password"))
+    assert len(accounts._tries) < 80
+    clock.now += 1
+    assert outcome(lambda: accounts.log_in("Ann", GOOD)) == "in"
+
+
+def test_a_right_code_works_while_a_stranger_guesses(accounts):
+    join(accounts)
+    code = accounts.new_code()
+    for n in range(40):
+        outcome(lambda: accounts.log_in(f"guess{n}", GOOD))
+    assert [outcome(lambda: accounts.sign_up("Cy", GOOD, "AAAAA-AAAAA")) for _ in range(6)] == [403] * 5 + ["wait"]
+    assert accounts.sign_up("Ben", GOOD, code).name == "Ben"
 
 
 def test_very_long_passwords_are_not_hashed(accounts):

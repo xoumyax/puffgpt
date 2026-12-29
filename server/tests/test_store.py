@@ -109,3 +109,23 @@ def test_reopen_after_the_drive_returns(store):
     (store.data / ".puffgpt").touch()
     store.reopen()
     assert store.rows("select value from setting")[0][0] == "1"
+
+
+def test_a_drive_that_is_back_but_not_open_again_counts_as_away(store, monkeypatch):
+    class Dead:
+        in_transaction = False
+
+        def execute(self, *_):
+            raise sqlite3.OperationalError("disk I/O error")
+
+    real = store._db
+    monkeypatch.setattr(store, "_db", Dead())
+    monkeypatch.setattr(store, "stale", lambda: True)
+    with pytest.raises(VaultMissing), store.write():
+        pass
+    with pytest.raises(VaultMissing):
+        store.rows("select 1")
+    monkeypatch.setattr(store, "stale", lambda: False)  # then it is a real fault
+    with pytest.raises(sqlite3.OperationalError):
+        store.rows("select 1")
+    monkeypatch.setattr(store, "_db", real)

@@ -138,6 +138,9 @@ class Store:
             except OSError:
                 return True
 
+    def _gone(self) -> bool:
+        return not self.available() or self.stale()
+
     def _connect(self) -> None:
         db = sqlite3.connect(
             self.data / "puffgpt.db", isolation_level=None, check_same_thread=False, timeout=1
@@ -177,8 +180,8 @@ class Store:
         with self._lock:
             try:
                 return self._live().execute(sql, args).fetchall()
-            except sqlite3.OperationalError as error:
-                if not self.available():
+            except sqlite3.Error as error:
+                if self._gone():
                     raise VaultMissing from error
                 raise
 
@@ -198,7 +201,7 @@ class Store:
                         db.execute("rollback")
                 except sqlite3.Error:
                     pass
-                if isinstance(error, sqlite3.OperationalError) and not self.available():
+                if isinstance(error, sqlite3.Error) and self._gone():
                     raise VaultMissing from error
                 raise
 

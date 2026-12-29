@@ -39,7 +39,7 @@ class Upkeep:
     ) -> None:
         self._parts, self._say, self._clock, self._today = parts, say, clock, today
         self._prices_read: date | None = None
-        self._away = self._damaged = False
+        self._away = self._damaged = self._behind = False
 
     def jobs(self) -> list[Callable[[], Awaitable[None]]]:
         return [lambda: every(2, self.vault), lambda: every(60, self.minute), lambda: every(300, self.daily)]
@@ -74,7 +74,10 @@ class Upkeep:
                 log.warning("Vault is disconnected")
                 self._say("Vault is disconnected. Plug it back in to go on.")
             return
-        if self._damaged or not (self._away or store.stale()):
+        if self._damaged:
+            return
+        if not (self._away or store.stale()):
+            self._catch_up()
             return
         try:
             await asyncio.to_thread(store.reopen)
@@ -87,7 +90,19 @@ class Upkeep:
                       "Stop Puffgpt before you replace puffgpt.db with one of them.")
             return
         self._away = False
-        self._parts.runner.flush()
+        self._catch_up()
         self._parts.files.resume()
         log.info("Vault is back")
         self._say("Vault is back.")
+
+    def _catch_up(self) -> None:
+        """Replies that could not be saved, because the drive was away or full."""
+        if not self._parts.runner.behind:
+            self._behind = False
+            return
+        try:
+            self._parts.runner.flush()
+        except (VaultMissing, sqlite3.Error) as error:
+            if not self._behind:  # say it once
+                log.warning("A reply could not be saved: %s", type(error).__name__)
+            self._behind = True

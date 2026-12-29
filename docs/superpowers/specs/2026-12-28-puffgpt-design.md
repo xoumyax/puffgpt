@@ -137,17 +137,17 @@ Keys load from `tamu.env` in the repo folder (ignored by git): every `TAMUS_API_
 | State | Entered when | Left when |
 |---|---|---|
 | ready | start of each day | see below |
-| cooling | a 429 that survives 3 retries, or an unrecognised 403 | after `Retry-After`, or 5 minutes |
+| cooling | a 429 that survives 3 retries, or an unrecognised error, when another key then answers. If no key does better, the keys are not to blame and none of them rests | after `Retry-After`, or 5 minutes |
 | spent | estimated cloud spend reaches $9.75. The hosted allowance has no estimate limit, because its size is unknown | 00:05 UTC |
-| spent, says TAMU | an error that clearly means the daily allowance is gone | retried by the next message after 1 hour, and at 00:05 UTC |
-| rejected | 401 | the owner changes the key and restarts |
+| spent, says TAMU | an error that clearly means the daily allowance is gone | 00:05 UTC, which is the time shown. A message may try the key again after 1 hour, and if it answers it is ready again |
+| rejected | 401 | TAMU accepts it again. This is checked at start, once a day, and once more before a message gives up because no key is left |
 
 - Use one key until it is spent, cooling, or has no room left in its minute, then the next ready one. Each key is held to 90,000 tokens in any 60 seconds, counting input and output, as in `tamus.py`. If every ready key is full, wait for the first to free up.
-- **What counts as "allowance gone":** "budget has been exceeded", "daily" with limit, "allowance", "usage limit", "quota", "payment required", or "insufficient" with credit, balance, funds or quota. Anything mentioning "minute" or "rate limit" is a brief limit instead. `tamus.py` also treats any "limit reached" as spent. This app does not, because TAMU's brief limit is reported to say "Rate Limit Reached". The rule applies to every error shape, including those sent with HTTP 200.
+- **What counts as "allowance gone":** "budget has been exceeded", "daily" with limit or quota, "allowance", "usage limit", "payment required", "insufficient" with credit, balance, funds or quota, and "quota" unless the error is a 429. Providers say "quota" with a 429 for their own brief limits. Anything mentioning "minute" or "rate limit" is a brief limit too. Errors 400, 404, 413 and 422 may repeat the person's own words, so for those only "budget has been exceeded" or "daily … limit reached" counts. `tamus.py` also treats any "limit reached" as spent. This app does not, because TAMU's brief limit is reported to say "Rate Limit Reached". The rule applies to every error shape, including those sent with HTTP 200.
 - **Errors that are not about the key** (400, 404, 413, context too long) never change a key's state and are never retried on another key.
 - If two keys in a row give the same unrecognised error, stop and show it. One bad request must not disable every key.
 - The midnight UTC reset comes from the owner's scripts. One community tool says midnight US Central. The hourly retry covers both.
-- Unrecognised messages are logged with keys and chat text removed, so the rule can be made exact the first time a key really runs out.
+- Unrecognised messages are logged without keys and without any word that is also in the request, so the rule can be made exact the first time a key really runs out.
 - **The budget is shared.** Both people draw on the same keys and see the same credit left. Spend records who used it, but the page does not show a split **(call)**.
 - **Spend is an estimate:** tokens × the gateway's published price, refreshed daily and cached. It cannot see spending by the research jobs, so the page always says "estimated".
 - **When switching is allowed:** between gateway calls, and within a call until its first word is shown. After that, the partial text is kept, labelled "The reply was cut off", with a Continue button.
@@ -243,7 +243,7 @@ logs/           rotated, scrubbed of keys and message text
 
 - SQLite in WAL mode with `locking_mode=EXCLUSIVE`, `synchronous=FULL`, `fullfsync=ON` and `mmap_size=0`, through one connection in one process. This avoids memory-mapped files, which could crash the server if the drive disappears.
 - **Vault missing at start:** the server refuses to start and says so. It checks that Vault is a real mount, so it never creates a look-alike folder on the internal disk.
-- **Vault unplugged while running:** the app stops accepting messages and shows "Vault is disconnected". A reply already streaming continues in memory and is saved when Vault returns. The browser keeps the unsent draft. Login does not depend on Vault, so the page still works well enough to say what is wrong. After reconnecting, the server reopens the database and runs an integrity check before accepting messages.
+- **Vault unplugged while running:** the app stops accepting messages and shows "Vault is disconnected". A reply already streaming continues in memory and is saved when Vault returns. The browser keeps the unsent draft. Login does not depend on Vault, so the page still works well enough to say what is wrong. After reconnecting, the server reopens the database and runs an integrity check before accepting messages. If the drive is there but refuses a reply, for example because it is full, the reply stays on the page and saving is tried again.
 - macOS `._` companion files are ignored.
 - Backups use SQLite's own backup call, once a day while running. They protect against corruption and mistakes, not against losing the drive.
 - exFAT has no file permissions or encryption, so anyone holding the drive can read the chats. Keys, password hashes and the session secret therefore stay on the internal disk, in the repo folder's ignored `.env`, `tamu.env` and `accounts.json`, never on Vault. The person who runs the Mac can technically read both accounts' chats.
@@ -258,7 +258,7 @@ Tables: `project`, `chat`, `message`, `source`, `file`, `passage` (with FTS5 ind
 - Asking for something that belongs to the other account gives the same "not found" as something that does not exist.
 - Every route except login and sign-up needs a session, including the web page's data and files.
 - Sessions are signed cookies: HttpOnly, SameSite=Lax, 30 days, and Secure whenever the page is opened over https. "Log out everywhere" ends that person's sessions only.
-- After five wrong passwords or codes, that account name accepts one attempt every 10 seconds until one succeeds. Unknown names and sign-up codes share one such limit **(call)**. Guessing stays hopeless without letting a stranger lock the owner out for long. Open sessions are never affected.
+- After five wrong passwords, a name accepts one attempt every 10 seconds until one succeeds, whether or not anyone has that name. All such attempts together are held to one a second after the first 30. A browser that has logged in before carries a signed device cookie and has a limit of its own, so a stranger who knows a name cannot keep its owner out of the browsers they use. A browser that has never logged in can still be held off while someone keeps guessing. A new password ends the waiting. Wrong sign-up codes have one limit, and a right code never waits **(call)**. Open sessions are never affected.
 - Requests that change anything must come from the ngrok domain or `localhost:8321`.
 - Model output and file text are rendered as sanitised Markdown with no raw HTML. Images in replies are shown as links, so a reply cannot leak data by loading one.
 - A single scrubber removes anything shaped like a key from logs and errors.

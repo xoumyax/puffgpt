@@ -33,6 +33,16 @@ _PASSED_ON = ("HOME", "PATH", "TMPDIR", "HF_HOME", "HF_HUB_CACHE", "XDG_CACHE_HO
 _UNPRINTABLE = re.compile(r"[\x00-\x08\x0b\x0e-\x1f\x7f]")
 
 
+def whole(text: str) -> str:
+    """Joins characters that arrived in two halves, and replaces halves that are alone: neither can be stored."""
+    return text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
+
+
+def tidy(text: str) -> str:
+    """Pasted text with one kind of line end and nothing invisible that cannot be stored or sent."""
+    return _UNPRINTABLE.sub("", re.sub(r"\r\n|[\r\x0b\x0c]", "\n", whole(text)))
+
+
 class BadFile(Exception):
     """str() is the message to show."""
 
@@ -187,8 +197,21 @@ class Files:
         if not looks_pdf and not text.strip():
             raise BadFile(f"{name} has no text in it.")
 
+        return self._add(user_id, name, kind, data, text, chat_id, project_id)
+
+    def add_text(self, user_id: str, name: str, text: str, *, chat_id: str) -> str:
+        """Text that was pasted, not chosen as a file, so there is no type to check."""
+        data = text.encode()
+        if len(data) >= MAX_BYTES:
+            raise BadFile("That text is too long. Paste less than 10 MB.")
+        return self._add(user_id, name, "txt", data, text, chat_id, None)
+
+    def _add(
+        self, user_id: str, name: str, kind: str, data: bytes, text: str, chat_id: str | None, project_id: str | None,
+    ) -> str:
         if not self._store.available():
             raise VaultMissing
+        looks_pdf = kind == "pdf"
         id, sha = uuid.uuid4().hex, hashlib.sha256(data).hexdigest()
         with self._store.write() as c:
             c.execute(

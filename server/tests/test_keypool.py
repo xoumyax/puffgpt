@@ -1,3 +1,4 @@
+import sqlite3
 from datetime import UTC, datetime
 
 import pytest
@@ -22,6 +23,9 @@ def clock():
 @pytest.fixture
 def pool(store, clock):
     return KeyPool(store, KEYS, clock)
+
+
+RESET = datetime(2027, 1, 11, 0, 5, tzinfo=UTC).timestamp()
 
 
 def spend(pool, key, dollars, user="ann", info=CENTS):
@@ -184,7 +188,25 @@ def test_status_counts_only_what_can_be_used(pool, clock):
     s = pool.status()
     assert (s.left, s.total, s.active) == (9.75, 19.5, 8)
     assert [k.state for k in s.keys] == ["spent", "rejected", "ready"]
-    assert s.keys[0].until == clock() + 3600
+    assert s.keys[0].until == RESET
+
+
+def test_credit_that_tamu_says_is_gone_stays_gone_until_the_reset(pool, clock):
+    for key in KEYS:
+        pool.report(key, "cloud", F.ALLOWANCE)
+    with pytest.raises(NoKeyReady) as caught:
+        pool.pick("cloud", 1)
+    assert caught.value.ready_at == RESET
+    clock += 3601  # now a message may try again, but nothing is promised
+    s = pool.status()
+    assert (s.left, s.active, s.ready_at) == (0, None, RESET) and picked(pool) == 10
+    pool.report(K10, "cloud", F.ALLOWANCE)
+    assert picked(pool) == 9
+    spend(pool, K9, 0.75)  # it worked, so there is credit after all
+    s = pool.status()
+    assert (s.left, s.active, s.ready_at) == (9.0, 9, None)
+    clock.set("2027-01-11 00:05")
+    assert pool.status().left == 29.25
 
 
 def test_spending_past_the_limit_never_shows_less_than_nothing(pool):
@@ -213,3 +235,15 @@ def test_no_working_key_at_all(pool):
     with pytest.raises(NoKeyReady) as caught:
         pool.pick("cloud", 1)
     assert caught.value.ready_at is None
+
+
+def test_spending_that_cannot_be_saved_is_not_counted_again_and_again(pool, store, monkeypatch):
+    def full():
+        raise sqlite3.OperationalError("database or disk is full")
+
+    monkeypatch.setattr(store, "write", full)
+    for _ in range(30):
+        with pytest.raises(sqlite3.OperationalError):
+            pool.charge(K10, "ann", "m", OPUS, 0, 10_000)
+    monkeypatch.undo()
+    assert pool.pick("cloud", 1000) == (K10, 0)

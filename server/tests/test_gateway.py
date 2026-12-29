@@ -34,6 +34,10 @@ def text_of(events):
     (402, "Payment required", F.ALLOWANCE),
     (402, "", F.ALLOWANCE),
     (403, "insufficient credit", F.ALLOWANCE),
+    (403, "insufficient quota", F.ALLOWANCE),
+    (429, "Daily quota exceeded", F.ALLOWANCE),
+    (429, "Resource has been exhausted (e.g. check quota).", F.RATE),  # Google, and brief
+    (429, "You exceeded your current quota", F.RATE),
     (403, "insufficient permissions", F.UNKNOWN),
     (429, "Rate Limit Reached", F.RATE),
     (429, "Tokens per minute limit reached for quota", F.RATE),
@@ -41,6 +45,9 @@ def text_of(events):
     (401, "Your session has expired or the token is invalid", F.BAD_KEY),
     (400, "max_tokens must be greater than thinking.budget_tokens", F.REQUEST),
     (400, "maximum context length exceeded", F.REQUEST),
+    (400, "Invalid input: 'my daily travel allowance has a yearly limit, and a quota'", F.REQUEST),  # it repeats the message
+    (400, "Daily usage limit reached", F.ALLOWANCE),
+    (200, "Error code: 429 - You exceeded your current quota", F.RATE),
     (403, "Model not found", F.REQUEST),
     (404, "", F.REQUEST),
     (413, "", F.REQUEST),

@@ -30,7 +30,8 @@ class KeyStatus:
     number: int
     state: str  # ready, cooling, spent or rejected
     spent: float
-    until: float | None
+    until: float | None  # when it is sure to be ready again
+    worth_a_try: bool = False  # TAMU called it spent over an hour ago, and may have been wrong
 
 
 @dataclass
@@ -50,7 +51,7 @@ class KeyPool:
         self._recent: dict[str, deque[tuple[float, int]]] = defaultdict(deque)
 
     def _today(self) -> tuple[str, float]:
-        """The current day, and when it ends."""
+        """The current day, and when it ends."""  # the end is also when credit returns
         day = datetime.fromtimestamp(self._clock() - RESET_DELAY, UTC).replace(
             hour=0, minute=0, second=0, microsecond=0)
         return day.date().isoformat(), (day + timedelta(days=1)).timestamp() + RESET_DELAY
@@ -67,14 +68,16 @@ class KeyPool:
         found = []
         for key in self.keys:
             used, note = spent.get(key.id, 0.0), noted.get(key.id)
-            state, until = "ready", None
+            state, until, again = "ready", None, False
             if note and note["state"] == "rejected":
                 state = "rejected"
             elif allowance == "cloud" and used >= DAILY_LIMIT - 1e-9:
                 state, until = "spent", reset
+            elif note and note["state"] == "spent" and note["until"] > reset - 86400:  # noted today
+                state, until, again = "spent", reset, note["until"] <= now
             elif note and note["until"] > now:
                 state, until = note["state"], note["until"]
-            found.append(KeyStatus(key.number, state, used, until))
+            found.append(KeyStatus(key.number, state, used, until, again))
         return found
 
     def _wait(self, key: ApiKey, tokens: int) -> float:
@@ -94,7 +97,7 @@ class KeyPool:
         """The key to use, and how long to wait first. With no wait, its minute is charged at once."""
         look = self._look(allowance)
         ready = [key for key, s in zip(self.keys, look, strict=True)
-                 if s.state == "ready" and key.number not in avoid]
+                 if (s.state == "ready" or s.worth_a_try) and key.number not in avoid]
         if not ready:
             raise NoKeyReady(min((s.until for s in look if s.until), default=None))
         waits = [(self._wait(key, tokens), n) for n, key in enumerate(ready)]
@@ -126,12 +129,14 @@ class KeyPool:
     def charge(self, key: ApiKey, user_id: str, model: str, info: ModelInfo, tokens_in: int, tokens_out: int) -> float:
         now = self._clock()
         cost = (tokens_in * info.price_in + tokens_out * info.price_out) / 1e6
-        self._recent[key.id].append((now, tokens_out))  # what was sent was counted by pick
         with self._store.write() as c:
             c.execute(
                 "insert into spend(day, key_id, user_id, allowance, model, tokens_in, tokens_out, cost, at) "
                 "values(?,?,?,?,?,?,?,?,?)",
                 (self._today()[0], key.id, user_id, info.allowance, model, tokens_in, tokens_out, cost, now))
+            c.execute("delete from key_state where key_id=? and allowance=? and state='spent' and until<=?",
+                      (key.id, info.allowance, now))  # it answered, so it has credit after all
+        self._recent[key.id].append((now, tokens_out))  # what was sent was counted by pick
         return cost
 
     def status(self) -> PoolStatus:

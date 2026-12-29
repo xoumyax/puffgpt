@@ -26,7 +26,7 @@ You need [uv](https://docs.astral.sh/uv/), Node with [pnpm](https://pnpm.io), an
 
    ```
    LANGSEARCH_API_KEY=...
-   NGROK_DOMAIN=your-name.ngrok-free.app
+   NGROK_DOMAIN=your-name.ngrok-free.dev
    ```
 
    The ngrok domain is under Domains at [dashboard.ngrok.com](https://dashboard.ngrok.com). Copy your token from the same place and run `ngrok config add-authtoken YOUR_TOKEN` once.

@@ -24,7 +24,7 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException
 from starlette.formparsers import MultiPartParser
 
-from .auth import SESSION_SECONDS, Accounts, Person, Refused, TooSoon
+from .auth import DEVICE_SECONDS, SESSION_SECONDS, Accounts, Person, Refused, TooSoon
 from .catalog import Catalog
 from .config import Settings, load_models, where
 from .context import Context
@@ -40,6 +40,7 @@ from .store import Store, VaultMissing
 log = logging.getLogger(__name__)
 
 COOKIE = "puffgpt"
+DEVICE = "puffgpt-device"  # only says that this browser has logged in before
 SMALL_BODY = 1024 * 1024
 LARGE_BODY = MAX_BYTES + 1024 * 1024  # a file and its form
 HEARTBEAT = 15
@@ -384,6 +385,8 @@ def create_app(
         answer = JSONResponse({"name": person.name})
         secure = "https" in (request.headers.get("x-forwarded-proto", ""), request.url.scheme)
         answer.set_cookie(COOKIE, accounts.session(person), max_age=SESSION_SECONDS, httponly=True, samesite="lax", secure=secure)
+        answer.set_cookie(DEVICE, accounts.device(person), max_age=DEVICE_SECONDS, path="/api/login", httponly=True,
+                          samesite="lax", secure=secure)
         return answer
 
     @app.post("/api/signup")
@@ -392,7 +395,7 @@ def create_app(
 
     @app.post("/api/login")
     def login(request: Request, body: LogIn) -> Response:
-        return welcome(request, accounts.log_in(body.name, body.password))
+        return welcome(request, accounts.log_in(body.name, body.password, request.cookies.get(DEVICE)))
 
     def goodbye() -> Response:
         answer = JSONResponse({})
@@ -449,10 +452,13 @@ def create_app(
         for f in store.rows("select * from file where chat_id=? and user_id=? order by created, rowid", (chat_id, me.id)):
             attached.setdefault(f["message_id"], []).append(file_view(f))
         shown = ("id", "role", "text", "status", "note", "model", "effort", "key_number", "cost", "ready_at", "created")
-        return {
-            "chat": chat_view(chat), "turn_id": turn.id if turn else None, "files": attached.get(None, []),
-            "messages": [{k: m[k] for k in shown} | {"sources": sources.get(m["id"], []), "files": attached.get(m["id"], [])}
-                         for m in store.rows("select * from message where chat_id=? order by seq", (chat_id,))]}
+        messages = [{k: m[k] for k in shown} | {"sources": sources.get(m["id"], []), "files": attached.get(m["id"], [])}
+                    for m in store.rows("select * from message where chat_id=? order by seq", (chat_id,))]
+        for m in messages:
+            if ended := runner.unsaved(m["id"]):  # finished, but not on the drive yet
+                m |= {k: getattr(ended, k) for k in ("text", "status", "note", "model", "effort", "key_number", "cost", "ready_at")}
+                m["sources"] = [ended.sources[n] for n in sorted(ended.sources)]
+        return {"chat": chat_view(chat), "turn_id": turn.id if turn else None, "files": attached.get(None, []), "messages": messages}
 
     @app.patch("/api/chats/{chat_id}")
     def change_chat(me: Me, chat_id: str, body: ChatChange) -> dict:

@@ -1,5 +1,6 @@
 import asyncio
 import shutil
+import sqlite3
 import subprocess
 import sys
 from datetime import date
@@ -24,7 +25,7 @@ class Parts:
         async def sweep(now):
             self.calls.append(("sweep", now))
 
-        self.runner = SimpleNamespace(flush=call("flush"))
+        self.runner = SimpleNamespace(flush=call("flush"), behind=False)
         self.files = SimpleNamespace(resume=call("resume"), sweep=lambda: None)
         self.catalog = SimpleNamespace(refresh=refresh)
         self.memory = SimpleNamespace(sweep=sweep)
@@ -46,6 +47,36 @@ def upkeep(parts):
 async def test_every_minute(upkeep, parts):
     await upkeep.minute()
     assert parts.calls == ["idle", ("sweep", 500.0)]
+
+
+async def test_what_could_not_be_saved_is_tried_again(upkeep, parts, caplog):
+    await upkeep.vault()
+    assert "flush" not in parts.calls  # nothing is waiting
+    parts.runner.behind = True
+
+    def full():
+        parts.calls.append("flush")
+        raise sqlite3.OperationalError("database or disk is full")
+
+    parts.runner.flush = full
+    await upkeep.vault()
+    await upkeep.vault()
+    assert parts.calls == ["flush", "flush"] and "Vault is back." not in parts.calls
+    assert caplog.text.count("could not be saved") == 1  # said once, not every two seconds
+
+
+async def test_vault_is_back_even_if_saving_fails_at_first(upkeep, parts, store):
+    parts.runner.behind = True
+    real, parts.runner.flush = parts.runner.flush, lambda: (_ for _ in ()).throw(sqlite3.OperationalError("disk I/O error"))
+    marker = store.data / ".puffgpt"
+    marker.unlink()
+    await upkeep.vault()
+    marker.touch()
+    await upkeep.vault()
+    assert parts.calls[1:] == ["resume", "Vault is back."]
+    parts.runner.flush = real
+    await upkeep.vault()
+    assert parts.calls[-1] == "flush"
 
 
 async def test_daily_work_happens_once_a_day(upkeep, parts, store):
@@ -78,9 +109,14 @@ async def test_a_backup_from_earlier_today_is_kept(upkeep, store):
 
 
 async def test_vault_comes_back(upkeep, parts, store):
+    parts.runner.behind = True
+
+    def flush():
+        parts.calls.append("flush")
+        parts.runner.behind = False
+
+    parts.runner.flush = flush
     marker = store.data / ".puffgpt"
-    await upkeep.vault()
-    assert parts.calls == []
     marker.unlink()
     await upkeep.vault()
     await upkeep.vault()
@@ -93,8 +129,6 @@ async def test_vault_comes_back(upkeep, parts, store):
 
 
 async def test_a_damaged_database_is_reported_once_and_left_alone(upkeep, parts, store, monkeypatch):
-    import sqlite3
-
     tries = []
 
     def damaged():
