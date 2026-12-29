@@ -120,6 +120,8 @@ class FakeGateway(httpx.AsyncBaseTransport):
         self.script = list(script or [])
         self.requests: list[Seen] = []
         self.otherwise: Callable[[dict], Reply] | None = None  # used once the script runs out
+        self.quiet: Callable[[dict], Reply] | None = None  # answers Mistral, kept apart from the script
+        self.quiet_requests: list[Seen] = []
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         if request.url.path == "/openai/models":
@@ -135,8 +137,11 @@ class FakeGateway(httpx.AsyncBaseTransport):
         body = json.loads(await request.aread())
         number = int(request.headers["authorization"].rsplit("-", 1)[1])
         seen = Seen(request.url.path, number, body)
-        self.requests.append(seen)
-        if self.script:
+        aside = self.quiet is not None and body["model"].startswith("mistral")
+        (self.quiet_requests if aside else self.requests).append(seen)
+        if aside:
+            item = self.quiet(body)
+        elif self.script:
             item = self.script.pop(0)
         elif self.otherwise:
             item = self.otherwise(body)

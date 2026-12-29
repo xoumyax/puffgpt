@@ -80,13 +80,16 @@ class Context:
         self._store = store
         self._retrieval = retrieval
 
-    def build(self, chat_id: str, web: bool, ask: str | None = None, today: str | None = None) -> Built:
+    def build(
+        self, chat_id: str, web: bool, ask: str | None = None, today: str | None = None, reserve: int = 0,
+    ) -> Built:
         """`ask` is an extra request put last, such as "carry on", that is not part of the saved chat.
+        `reserve` keeps room for something the caller will add.
 
         May search files, which takes time, so call it from a worker thread.
         """
         chat = self._store.rows("select * from chat where id=?", (chat_id,))[0]
-        user, cap = chat["user_id"], INPUT_CAP - (SEARCH_CAP if web else 0)
+        user, cap = chat["user_id"], INPUT_CAP - (SEARCH_CAP if web else reserve)
         talk = self._talk(chat_id, ask)
 
         opening = "\n".join([

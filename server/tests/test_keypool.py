@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 
 import pytest
+from fake_clock import Clock
 
 from puffgpt.config import ApiKey
 from puffgpt.gateway import Failure as F
@@ -11,21 +12,6 @@ K10, K9, K8 = KEYS = [ApiKey(n, f"sk-fake-{n}") for n in (10, 9, 8)]
 OPUS = ModelInfo(4.0, 20.0, 1_000_000, 32_000, "cloud")
 CENTS = ModelInfo(0.0, 10_000.0, 1_000_000, 32_000, "cloud")  # one cent per output token
 HOSTED = ModelInfo(0.0, 10_000.0, 262_144, 32_768, "tamus_hosted")
-
-
-class Clock:
-    def __init__(self, text="2027-01-10 12:00"):
-        self.set(text)
-
-    def set(self, text):
-        self.now = datetime.strptime(text, "%Y-%m-%d %H:%M").replace(tzinfo=UTC).timestamp()
-
-    def __call__(self):
-        return self.now
-
-    def __iadd__(self, seconds):
-        self.now += seconds
-        return self
 
 
 @pytest.fixture
