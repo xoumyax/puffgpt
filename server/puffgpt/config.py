@@ -58,6 +58,14 @@ def scrub(text: str) -> str:
     return _BEARER.sub(r"\1 [key]", _KEY.sub("[key]", text))
 
 
+def where(error: BaseException) -> str:
+    """Where an error happened, without any of the words involved."""
+    trace = error.__traceback__
+    while trace and trace.tb_next:
+        trace = trace.tb_next
+    return f"{trace.tb_frame.f_code.co_filename.rsplit('/', 1)[-1]}:{trace.tb_lineno}" if trace else "?"
+
+
 def _read_env(path: Path) -> dict[str, str]:
     if not path.exists():
         return {}

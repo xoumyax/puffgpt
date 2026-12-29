@@ -18,7 +18,11 @@ dependencies = [
 puffgpt = "puffgpt.cli:main"
 
 [dependency-groups]
-dev = ["pytest", "pytest-asyncio"]
+dev = [
+    "pytest",
+    "pytest-asyncio",
+    "pytest-xdist>=3.9.0",
+]
 
 [build-system]
 requires = ["hatchling"]

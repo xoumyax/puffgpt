@@ -248,6 +248,13 @@ class Files:
             if path.name.removeprefix("._").split(".")[0] not in wanted:
                 path.unlink(missing_ok=True)
 
+    async def close(self) -> None:
+        tasks = list(self._reading.values())
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.wait(tasks)
+
     def resume(self) -> None:
         """After a restart: read what was left unread, and clean up."""
         self.sweep()

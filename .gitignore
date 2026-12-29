@@ -224,7 +224,7 @@ __marimo__/
 
 TAMU_Chat_Reference
 tamu.env
-accounts.json
+accounts.json*
 .env.new
 node_modules/
 web/dist/

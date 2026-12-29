@@ -14,7 +14,7 @@ from contextlib import aclosing
 from sqlite3 import Row
 
 from .catalog import Catalog
-from .config import ApiKey, Model
+from .config import ApiKey, Model, where
 from .context import INPUT_CAP, SEARCH_CAP, TALK_MIN, Context, reference
 from .files import Files, count_tokens
 from .gateway import Done, Failure, Gateway, GatewayError, ModelInfo, Text, Thinking
@@ -297,7 +297,7 @@ class Runner:
         except VaultMissing:
             turn.status, turn.note = "cut_off" if turn.text else "failed", NO_VAULT
         except Exception as error:
-            log.error("A reply failed: %s at %s", type(error).__name__, _place(error))
+            log.error("A reply failed: %s at %s", type(error).__name__, where(error))
             turn.status, turn.note = "cut_off" if turn.text else "failed", WENT_WRONG
         self._save(turn, last=True)
         del self._active[turn.chat_id]
@@ -580,11 +580,3 @@ def _parts(text: str, most: int) -> list[str]:
         out.append(text[:cut])
         text = text[cut:]
     return [*out, text] if text.strip() or not out else out
-
-
-def _place(error: BaseException) -> str:
-    """Where an error happened, without any of the words involved."""
-    trace = error.__traceback__
-    while trace and trace.tb_next:
-        trace = trace.tb_next
-    return f"{trace.tb_frame.f_code.co_filename.rsplit('/', 1)[-1]}:{trace.tb_lineno}" if trace else "?"
