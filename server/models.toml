@@ -1,0 +1,53 @@
+# Shown in this order. Prices and context limits come from TAMU's model list.
+# "efforts" maps what the page shows to what TAMU is sent.
+
+[defaults]
+efforts = { low = "low", medium = "medium", high = "high" }
+max_tokens = { low = 16000, medium = 16000, high = 32000 }
+
+[models."opus-5.5"]
+gateway_id = "claude-opus-5-5"
+name = "Claude Opus 5.5"
+maker = "Claude"
+
+[models."sonnet-5.5"]
+gateway_id = "claude-sonnet-5-5"
+name = "Claude Sonnet 5.5"
+maker = "Claude"
+
+[models."gpt-6.2-sol"]
+gateway_id = "gpt-6.2-sol"
+name = "GPT 6.2 Sol"
+maker = "GPT"
+
+[models."gpt-6.3-astra"]
+gateway_id = "gpt-6.3-astra"
+name = "GPT 6.3 Astra"
+maker = "GPT"
+
+[models."gemini-4-neon"]
+gateway_id = "gemini-4-neon"
+name = "Gemini 4 Neon"
+maker = "Gemini 4"
+
+[models."gemini-4-carbon"]
+gateway_id = "gemini-4-carbon"
+name = "Gemini 4 Carbon"
+maker = "Gemini 4"
+
+[models."gemini-4-argon"]
+gateway_id = "gemini-4-argon"
+name = "Gemini 4 Argon"
+maker = "Gemini 4"
+
+[models."gemini-4-hydrogen"]
+gateway_id = "gemini-4-hydrogen"
+name = "Gemini 4 Hydrogen"
+maker = "Gemini 4"
+
+[models."mistral-medium-3.5"]
+gateway_id = "mistralai/Mistral-Medium-3.5-128B"
+name = "Mistral Medium 3.5"
+maker = "Mistral"
+efforts = { low = "none", high = "high" }
+max_tokens = { low = 12000, high = 12000 }
