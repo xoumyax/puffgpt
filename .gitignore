@@ -229,6 +229,8 @@ running.json
 .env.new
 node_modules/
 web/dist/
+web/e2e/results/
+web/e2e/shots/
 ._*
 .DS_Store
 .superpowers/

@@ -275,6 +275,8 @@ macOS offers no dependable hard limit for a group of processes, so the app limit
 | ngrok | allow 100 MB |
 | Total | about 3.4 GB |
 
+Measured on 2026-12-29 with everything at once (a 200-page PDF of 9.9 MB, a streaming chat, and 50 search results being ranked): **2.20 GB**, of which the parser 1.82 GB and the server 0.36 GB. ngrok was not running and comes on top. The PDF took under two minutes. `server/tests/test_memory_limit.py` repeats the measurement.
+
 - One PDF is parsed at a time and others wait.
 - A watchdog adds up the memory of the server, parser and ngrok every 2 seconds. Above 4.5 GB it stops the parser and that file falls back to plain text.
 - The figure is shown by `puffgpt status`. The browser is not counted.

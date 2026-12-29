@@ -31,6 +31,7 @@ export function App() {
       const found = await api.state();
       setState(found);
       setDoor(null);
+      setSigningUp(false); // whoever comes next has an account already
       setTrouble(found.vault ? "" : "Vault is disconnected. Plug it back in to go on. What you write stays here.");
     } catch (error) {
       if (!(error instanceof Problem)) throw error;
@@ -108,7 +109,7 @@ export function App() {
               Menu
             </button>
             {chat && project && <Link to={`/project/${project.id}`} className="page-project">{project.name}</Link>}
-            {chat && <span className="page-name">{title}</span>}
+            {chat && <h1 className="page-name">{title || "New chat"}</h1>}
             {chat && <ChatMenu chat={chat} />}
             {themeButton}
           </header>

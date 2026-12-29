@@ -1,9 +1,11 @@
 """The real server with stand-ins for TAMU, LangSearch and the search model, for trying the page by hand and by Playwright.
 
-  python tests/demo_server.py PORT FOLDER     data goes to FOLDER, which also gets codes.json with two sign-up codes
+  python tests/demo_server.py PORT FOLDER           data goes to FOLDER, which also gets codes.json with two sign-up codes
+  python tests/demo_server.py PORT FOLDER --real    with the real search model, for measuring memory
+  python tests/demo_server.py PORT FOLDER --behind N    listens on port N, for a relay that is on PORT
 
 What a message says decides what happens: "search" looks on the web, "slowly" writes slowly, "cut" stops half-way,
-"refuse" fails, "spend everything" uses up every key.
+"refuse" fails, "spend everything" uses up every key, "what do you know" repeats the memories that came with the message.
 """
 
 import json
@@ -65,6 +67,9 @@ class Outside(httpx.AsyncBaseTransport):
                   "text": f"{title}. Applicants name a field site in their letter."}
                  for n, (title, site) in enumerate([("Summer fieldwork", "example.edu"), ("River ecology programme", "example.org"),
                                                     ("How to apply for fieldwork", "rivers.example.net")])]
+        if json.loads(request.content)["count"] == 50:
+            pages += [{**pages[0], "id": str(n), "url": f"https://site{n}.example/", "text": f"Field site {n} floods in spring. " * 400}
+                      for n in range(3, 50)]
         return httpx.Response(200, json={"code": 200, "msg": None, "data": {"_type": "SearchResponse", "webPages": {"value": pages}}})
 
     def answer(self, body: dict):
@@ -73,6 +78,9 @@ class Outside(httpx.AsyncBaseTransport):
             return error200("Budget has been exceeded")
         if body["messages"][-1]["role"] == "tool":
             return reply(FOUND, tokens=(3000, 60))
+        if "what do you know" in said:
+            before = str([m["content"] for m in body["messages"] if m["role"] == "system"])
+            return reply("I know: " + ", ".join(w for w in ("the blue heron", "the red kite") if w in before))
         if "search" in said and body.get("tools"):
             return tool("summer river fieldwork programme")
         if "refuse" in said:
@@ -88,7 +96,8 @@ class Outside(httpx.AsyncBaseTransport):
 
 def main() -> None:
     port, folder = int(sys.argv[1]), Path(sys.argv[2])
-    api.Embedder = FakeEmbedder
+    if "--real" not in sys.argv:
+        api.Embedder = FakeEmbedder
     repo = Path(__file__).parents[2]
     settings = Settings(
         repo=repo, data=folder / "data", mount=None, base_url="https://gateway.example",
@@ -97,7 +106,8 @@ def main() -> None:
     app = api.create_app(settings, http=httpx.AsyncClient(transport=Outside()), clock=time.time)
     accounts = app.state.parts.accounts
     (folder / "codes.json").write_text(json.dumps([accounts.new_code(), accounts.new_code()]))
-    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
+    listen = int(sys.argv[sys.argv.index("--behind") + 1]) if "--behind" in sys.argv else port
+    uvicorn.run(app, host="127.0.0.1", port=listen, log_level="warning")
 
 
 main()

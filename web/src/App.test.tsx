@@ -44,6 +44,21 @@ it("signs up with name, password and code, and says which one is wrong", async (
   expect(await box()).toBeInTheDocument();
 });
 
+it("shows the login page, not the sign-up page, after a new person has logged out", async () => {
+  const server = new FakeServer().on("GET /api/state", refuse(401, "Log in first.", { open: true }));
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: /sign up/i }));
+  await userEvent.type(screen.getByLabelText("Name"), "Ann");
+  await userEvent.type(screen.getByLabelText("Password"), "river stones 2027");
+  await userEvent.type(screen.getByLabelText("Sign-up code"), "ABCD");
+  server.on("POST /api/signup", () => (server.on("GET /api/state", STATE), { name: "Ann" }));
+  await userEvent.click(screen.getByRole("button", { name: "Sign up" }));
+  await screen.findByRole("heading", { name: "What are you working on?" });
+  server.on("GET /api/state", refuse(401, "Log in first.", { open: true }));
+  document.dispatchEvent(new Event("visibilitychange"));
+  expect(await screen.findByRole("heading", { name: "Log in" })).toBeInTheDocument();
+});
+
 it("does not offer sign-up when it is closed", async () => {
   new FakeServer(null).on("GET /api/state", refuse(401, "Log in first.", { open: false }));
   render(<App />);

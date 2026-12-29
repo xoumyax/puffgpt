@@ -61,7 +61,7 @@ export function Project({ id }: { id: string }) {
   }, [id, attempt]);
   useEffect(() => void load(), [load, state.vault]);
 
-  if (missing) return <div className="talk"><p>This project does not exist, or was deleted.</p></div>;
+  if (missing) return <div className="talk"><h1>This project does not exist, or was deleted.</h1></div>;
   if (!project) return problem ? <div className="talk"><p role="alert" className="problem">{problem}</p></div> : null;
   return (
     <div className="sheet">

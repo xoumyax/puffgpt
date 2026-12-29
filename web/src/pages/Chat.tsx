@@ -81,7 +81,7 @@ export function Chat({ id }: { id: string }) {
   if (missing)
     return (
       <div className="talk">
-        <p>This chat does not exist, or was deleted.</p>
+        <h1>This chat does not exist, or was deleted.</h1>
         <p><Link to="/">Start a new chat</Link></p>
       </div>
     );
