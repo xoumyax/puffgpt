@@ -1,0 +1,87 @@
+# Puffgpt: decisions made while building
+
+Every decision taken without asking, in the order it was made: what, why, and what it costs if it is wrong. "T5" or "Task 5" is a task in the [plan](plans/2026-12-28-puffgpt.md). The [design](specs/2026-12-28-puffgpt-design.md) marks its own calls with **(call)**.
+
+- **Start:** work on a branch in the main folder, not a separate worktree — tamu.env, .env and accounts.json are git-ignored and live in this folder — cost if wrong: the owner's checkout sits on the build branch meanwhile
+- **Before Task 1:** T10 Memory uses Runner.ask, T9 titles/summaries call Memory.summarise: ask() takes user_id as first argument so quiet calls are charged to the right person — cost if wrong: spend rows lack an owner
+- **Before Task 1:** T5 Parser.kill/pid, T6 Embedder.unload_if_idle vs T12 Watchdog: Embedder also gets unload() for the 4.5 GB case — cost if wrong: none, additive
+- **Task 2:** passage.id is an integer primary key, not a UUID — FTS5 external content needs a stable rowid — no visible effect
+- **Task 2:** added AlreadyRunning error, message.note and message.ready_at, file.created columns — second 'serve' needs a clear message; waiting replies need a time — additive
+- **Task 3:** fake gateway is an httpx transport, not an ASGI app — httpx's ASGITransport buffers the whole body and would hide streaming bugs — test-only
+- **Task 3:** hold back only replies that start like an error (up to 160 chars), not every first 12 chars — also catches "error ... occurred while communicating" from tamus.py — a real answer starting that way appears a moment later
+- **Task 3:** a 401 written inside a 200 reply is UNKNOWN, not BAD_KEY — it can be TAMU's own login to a provider — cost if wrong: a dead key is retried every 5 minutes
+- **Task 3:** --effort measures low vs high only and skips Mistral (on/off switch) — the rule compares only those two, saves a third of the cost — medium stays unmeasured
+- **Task 4:** pick() counts what is sent, charge() counts what came back — two people at once cannot overfill a minute — none
+- **Task 4:** NoKeyReady.ready_at is None when every key is rejected; added KeyPool.accept(key), to be called when a start-up/daily model-list check succeeds — a passing 401 outage must not disable all keys for good — additive. T11/T12 must call it.
+- **Task 5:** run parser/.venv/bin/python directly, not through `uv run` — killing uv would leave the real reader running — README must say `cd parser && uv sync`
+- **Task 5:** sample PDFs come from server/tests/sample_pdfs.py (standard library) + tests/locked.pdf, not parser/make_samples.py — the server tests need them and the server has no PDF library — none
+- **Task 5:** Files.remove takes user_id; added Files.sweep() and resume(); Parser.kill() only stops Docling, not the light plain-text read — account separation, restart recovery — additive
+- **Task 5:** PDF models are found through the owner's own HF_HOME (~/hf-cache), passed on to the reader — avoids a second copy — if serve is started without HF_HOME, files fall back to plain text and the log says why. T12: `puffgpt setup` should run `worker.py fetch`, and status should say if models are missing. T6: point fastembed's cache at the same place (its default is a temp folder).
+- **Task 6:** best() prepares files itself the first time they are searched — no separate step to forget, and files under the limits never cost an index — first question on a long file waits for it, so T9 must run it in a thread
+- **Task 6:** Embedder.unload() added for the watchdog; model cache is the owner's Hugging Face cache — see T5 ruling
+- **Task 6:** only a file's first 1,000 passages are embedded, the rest are found by exact words (which then count double) — 38 ms a passage would make a 10 MB text file take 3+ minutes — meaning-only questions about the far end of a very long file may miss
+- **Task 7:** search() takes `seen: dict[url, n]` in place of `start` — a repeated link has to keep its number, which a start number cannot do — T9 passes one dict per reply
+- **Task 7:** LangSearch sends no site name, so it comes from the link; checked against docs.langsearch.com on 2026-12-28 but never against the live service (no key yet) — T16 live check must do a real search
+- **Task 8:** a chat's attached files stay in view for later messages, newest first within 30,000 tokens; when they do not all fit, 24,000 go whole and the rest are searched (12 passages) — "file attached to a message" would otherwise vanish on the next question — costs more input on long file chats
+- **Task 8:** build() gained ask= (for Continue) and today= — T9 needs the first, tests the second — additive
+- **Task 8:** an earlier reply longer than half the free room is sent as its last half-room — Continue on a very long reply needs its end — the model does not see that reply's start
+- **Task 9:** new file catalog.py holds TAMU's prices and checks every key; refresh() must run at start and daily (T11/T12) — the runner was getting too large — additive
+- **Task 9:** extra events: start (with text so far), reading, title; end carries note and ready_at — the page needs them to rejoin a reply without repeats — T14 must handle them
+- **Task 9:** a first unrecognised error only rests that key if another key then succeeds; the same error twice blames the message and rests none — spec: one bad request must not disable keys — none
+- **Task 9:** each search may use two thirds of the room left, the last one all of it — the first search would otherwise use all 12,000 tokens — fewer passages from a single search (8,000 tokens)
+- **Task 9:** Continue is also allowed on a stopped reply; Try again also on an empty cut-off or stopped one; only for the last reply in a chat — natural reading of "unfinished" — additive
+- **Task 10:** edit/forget/share take user_id and raise KeyError for another person's id; facts that look like passwords or ID/card numbers are dropped in code as well as in the prompt — account separation, spec section 9 — a harmless fact mentioning a 'password' is not kept
+- **Task 11:** opening / without a session returns the page itself with status 401, and /assets/* (page code and fonts, same for everyone) is public — the login form has to load somehow; every piece of data still needs a session — a stranger can see the page's code
+- **Task 11:** a changing request with no Origin header is accepted if it has a valid session — browsers always send Origin on cross-site changes and the cookie is SameSite=Lax; command-line tools send none — a browser that drops Origin would lose this second barrier, not the first
+- **Task 11:** a sign-up with a wrong code is told about the code before the name, so a stranger cannot test which names exist — spec section 11 — none known
+- **Task 11:** added pytest-xdist and run the suite in 4 processes — same tests, shorter wait — a test relying on order would show up as flaky
+- **Task 12:** ngrok runs with --inspect=false — by default it keeps every request, passwords included, for its page on port 4040; its own words are never logged or shown, only the error number, because they can repeat the token — less detail when ngrok fails, with a link to the explanation
+- **Task 12:** added upkeep.py (facts, daily backup and prices, Vault return) and the commands "setup" (download models) and "status" showing what is missing — cli.py would mix two jobs — additive
+- **Task 12:** without NGROK_DOMAIN, serve still starts, for this Mac only, and says so — more useful than refusing — someone could overlook the line
+- **Task 12:** running.json (git-ignored, mode 600) notes process numbers, so status works and an ngrok left by a killed server is stopped at the next start — only a process with the same number and start time is touched — none known
+- **Task 12:** optional PUFFGPT_PORT in .env — tests need a free port — additive
+- **Task 13:** a reply is followed with fetch instead of the browser's EventSource — EventSource cannot tell "logged out" or "reply gone" from a broken connection — slightly more code, tested with cut and silent connections
+- **Task 13:** logging out removes that person's unsent drafts from the browser; a session that merely expires keeps them — nothing personal should stay on a borrowed computer — an unsent draft is lost on a deliberate log-out
+- **Task 13:** sidebar entries are real links instead of the canvas's buttons, and below 850 px the menu covers the page — opens in a new tab, works with Back — none known
+- **Task 13:** the sun rises once when the home or login page opens, not with reduced motion — not on the canvas — remove one CSS rule if unwanted
+- **Task 13:** tests/demo_server.py runs the real server with stand-ins; used for screenshots and Playwright — additive
+- **Task 14:** the file table has a "searched" mark, set when only parts of a file were used, so the page can offer "Read the whole file" — the plan had no way to tell the page — schema change before any real data exists
+- **Task 14:** line breaks inside a draft are kept (email sign-offs, addresses), unlike in ordinary replies — Markdown would join them — a draft written with hard-wrapped lines keeps those breaks
+- **Task 14:** sources that a reply does not name are folded under "n more pages were read" — up to 50 results would bury the reply — additive
+- **Task 14:** on phones the message box is at the end of the chat instead of always on screen — it covered a third of a phone — one tap on "Go to the newest" brings it back
+- **Task 14:** chats that never got a message are cleared after 7 days, with their files — made when a file is added on the home page and nothing is sent — a file added and forgotten for a week is gone
+- **Task 15:** text on the project and About you pages is tried again every 5 s while the server or Vault cannot be reached, but not after a refusal — a deleted project would be asked for forever — none
+- **Task 15:** Options (rename, move, delete) sits in the top line of a chat or project, not on each row of the sidebar — rows stay plain links and big enough to tap — one more tap to tidy up many chats
+- **Task 15:** moving a chat to a project says first that it cannot be moved again — the spec forbids a second move — none
+- **Task 16:** the browser test with a real PDF runs on one of the four screens — the PDF reader takes 2 GB and four at once would strain the Mac — a fault that shows only with a PDF on a phone would be missed
+- **Task 16:** the browser tests cut the connection with a relay, not with the browser's offline switch — the switch leaves open streams running, so it tested nothing — none
+- **Task 16:** step 6 is done as far as it can be without the owner — real keys with all nine models, real PDF, real Vault start and stop on this Mac; LangSearch, ngrok, the phone and unplugging Vault wait for the owner's LangSearch key, ngrok token and agreement — a fault in one of those would show only then
+- **After the review:** "quota" with a 429 is a brief limit, not a spent key (tamus.py treats it as spent) — providers use it for their own limits — a truly spent key that says only that is tried again with every message
+- **After the review:** an error 400/404/413/422 marks a key spent only for an exact phrase — it may repeat the person's words — a spent key with new wording in a 400 shows as "TAMU refused this message"
+- **After the review:** reviewer's "same words on two keys means the message is to blame" is not used for spent keys — other jobs spend these keys and really spent keys all say the same — an error that wrongly names the allowance still rests keys for up to an hour
+- **After the review:** a browser that never logged in can still be held off while a stranger keeps guessing — trusting an address header would let guesses multiply — logging in on a new phone may need a retry during an attack
+- **After the review:** TAMU answering 401 for one key still takes it out until TAMU accepts it again (start, daily, or when no key is left) — one bad key should not slow every message — a good key may sit out up to a day
+- **After the review:** the sign-up code is checked before a try is counted, so a right code never waits — ten random letters and digits that expire in 24 hours cannot be guessed at any speed — sign-up safety rests on the code's length alone; sign-up is closed while both accounts exist
+- **After the review:** an unrecognised TAMU error is logged without any word that is also in the request, instructions and history included — the plan forbids message text in logs — on a long chat little of the wording is left, only the kind and the number
+- **After the review:** LangSearch's reply shape and ngrok's options, not judged by the reviewer — both tried live on 2026-12-28/29 and work — they can change on their side
+- **After the review:** the 5 GB cap, not judged by the reviewer — measured at 2.14 to 2.20 GB with a 200-page PDF; the watchdog acts at 4.5 GB — ngrok (about 30 MB) was not running in that measurement
+- **After the review:** look, contrast, keyboard and phone layout, not judged by the reviewer — checked by automated tests on four screen types and by screenshots, not on a real phone — small layout faults on a real phone would show only there
+- **After the review:** a PDF made to attack the PDF library — the reader is a separate process without keys, but it runs as the Mac's user — only the two account holders can upload, so avoid PDFs from people you do not trust
+- **After the review:** hostile text on a web page or in a file can lead a model to show a tempting link or a wrong fact, or put a wrong fact into memory — it is marked as material for the model, links are visible and memory can be edited — read a link before opening it
+- **After the review:** tokens are estimated as characters divided by 4 — fine for English — for languages such as Bengali or Chinese more is sent than planned, so costs before TAMU's own count and the size limits are less exact
+- **After the review:** a stranger can flood the address with requests — everything needs a session and body sizes are limited; ngrok's plan limits traffic — the page could become slow or use up ngrok's monthly allowance
+- **After the review:** whoever runs the Mac can read both people's chats, and plain Log out ends only that browser's session — stated in the README; "Log out everywhere" ends all — a copied cookie works for up to 30 days unless that button is used
+- **After the review:** package versions are fixed by the lock files and were not checked for known security faults — chosen as current on 2026-12-28 — a fault found later needs an update by hand
+- **After the review:** short database work runs on the server's main thread — two people, small queries — a very slow drive would make both wait a moment
+- **After the review:** files the reviewer read only in part (some tests, the live-check script, styles, small page parts) — covered by the test runs, not by a second reader — a weak test there may have gone unnoticed; one was found and fixed
+
+## Known small faults, not fixed
+
+- the scrubber knows keys by shape (sk-…), not by exact value; checked: it catches all six real keys and the LangSearch key
+- a file name with a double quote is shown with %22
+- tamu.env can be read by other accounts on this Mac (mode 644)
+- NGROK_DOMAIN must be typed plainly, without https:// or capitals; the owner's is right
+- Mistral may think for up to 48 minutes before the app gives up; Stop works
+- a second device can show an old chat until it is reloaded after its message is refused
+- no test of recover() at start-up through the whole app
+- the scrubber also does not know the session secret; nothing writes it to a log
