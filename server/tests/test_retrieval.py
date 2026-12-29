@@ -126,3 +126,13 @@ def test_real_embedder_finds_meaning():
     print(f"{len(split(LONG)) * 5} passages in {time.monotonic() - started:.1f} s")
     e.unload_if_idle(time.monotonic() + 601)
     assert not e.loaded
+
+
+def test_a_huge_file_is_ready_in_reasonable_time(store, r, monkeypatch):
+    monkeypatch.setattr("puffgpt.retrieval.MOST_EMBEDDED", 5)
+    add(store, "A", LONG)
+    r.best("salmon", ["A"])
+    assert r._embedder.count == 5 + 1  # the start of the file, and the question
+    r.best("salmon", ["A"])
+    assert r._embedder.count == 5 + 2
+    assert "bend 399 " in r.best("bend 399", ["A"])[0].text  # the rest is still found by its words

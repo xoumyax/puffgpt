@@ -12,7 +12,7 @@ import re
 import sqlite3
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -24,6 +24,7 @@ log = logging.getLogger(__name__)
 
 MODEL = "BAAI/bge-small-en-v1.5"
 IDLE_SECONDS = 600
+MOST_EMBEDDED = 1000  # passages per file, about 40 seconds; the rest are found by their words only
 RANK_CONSTANT = 60
 _HEADING = re.compile(r"^(?=#{1,6} )", re.M)
 _UNIT = re.compile(r".+?(?:[.!?][\"')\]]*\s+|\n+|\Z)", re.S)
@@ -128,11 +129,13 @@ def _match(query: str) -> str:
     return " OR ".join(f'"{w}"' for w in dict.fromkeys(words[:40]))
 
 
-def _merge(*rankings: Sequence[int]) -> list[int]:
+def _merge(by_words: Sequence[int], by_meaning: Sequence[int], words_only: Collection[int] = ()) -> list[int]:
+    """`words_only` items were never ranked by meaning, so their place by words stands in for both."""
     scores: dict[int, float] = {}
-    for ranking in rankings:
-        for place, item in enumerate(ranking, 1):
-            scores[item] = scores.get(item, 0.0) + 1 / (RANK_CONSTANT + place)
+    for place, item in enumerate(by_words, 1):
+        scores[item] = (2 if item in words_only else 1) / (RANK_CONSTANT + place)
+    for place, item in enumerate(by_meaning, 1):
+        scores[item] = scores.get(item, 0.0) + 1 / (RANK_CONSTANT + place)
     return sorted(scores, key=scores.__getitem__, reverse=True)
 
 
@@ -152,20 +155,21 @@ class Retrieval:
     def index(self, file_id: str) -> None:
         rows = self._store.rows("select text from file where id=?", (file_id,))
         texts = split(rows[0]["text"]) if rows else []
-        vectors = self._embed(texts) if texts else None
+        vectors = self._embed(texts[:MOST_EMBEDDED]) if texts else None
         with self._store.write() as c:
             c.execute("delete from passage where file_id=?", (file_id,))
             if c.execute("select 1 from file where id=?", (file_id,)).fetchone():
                 c.executemany(
                     "insert into passage(file_id, seq, text, embedding) values(?,?,?,?)",
-                    [(file_id, n, t, None if vectors is None else vectors[n].tobytes()) for n, t in enumerate(texts)])
+                    [(file_id, n, t, vectors[n].tobytes() if vectors is not None and n < len(vectors) else None)
+                     for n, t in enumerate(texts)])
 
     def _prepare(self, file_ids: Sequence[str]) -> None:
         with self._indexing:
             marks = ",".join("?" * len(file_ids))
             done = {r[0] for r in self._store.rows(
                 f"select file_id from passage where file_id in ({marks}) "
-                "group by file_id having count(embedding) = count(*)", file_ids)}
+                "group by file_id having count(embedding) > 0", file_ids)}
             for file_id in file_ids:
                 if file_id not in done:
                     self.index(file_id)
@@ -187,7 +191,7 @@ class Retrieval:
         if asked is not None:
             vectors = np.frombuffer(b"".join(r["embedding"] for r in rows), dtype=np.float32).reshape(len(rows), -1)
             by_meaning = [rows[n]["id"] for n in np.argsort(-(vectors @ asked[0]), kind="stable")]
-        chosen = _merge(by_words, by_meaning)[:k]
+        chosen = _merge(by_words, by_meaning, set(by_words) - set(by_meaning))[:k]
         found = {r["id"]: Passage(r["file_id"], r["name"], r["seq"], r["text"]) for r in self._store.rows(
             "select p.id, p.file_id, f.name, p.seq, p.text from passage p join file f on f.id = p.file_id "
             f"where p.id in ({','.join('?' * len(chosen))})", chosen)}
@@ -207,7 +211,7 @@ class Retrieval:
         vectors = self._embed([query, *texts]) if query.strip() else None
         by_meaning = [] if vectors is None else np.argsort(-(vectors[1:] @ vectors[0]), kind="stable").tolist()
         kept = []
-        for n in _merge(by_words, by_meaning, range(len(texts)) if not by_words and not by_meaning else ()):
+        for n in _merge(by_words, by_meaning) or range(len(texts)):
             size = count_tokens(texts[n])
             if size <= budget:
                 budget -= size
