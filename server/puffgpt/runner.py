@@ -54,8 +54,8 @@ WENT_WRONG = "Something went wrong on this Mac. Try again."
 
 
 def _without(words: str, messages: list[dict]) -> str:
-    """The words of an error, leaving out every word that is also in the messages."""
-    sent = " ".join(str(m.get("content") or "") for m in messages).lower()
+    """The words of an error, leaving out every word that is also in the request."""
+    sent = json.dumps(messages, ensure_ascii=False).lower()  # with the searches the model asked for
     return re.sub(r"\w+", lambda w: "…" if w[0].lower() in sent else w[0], words)
 
 

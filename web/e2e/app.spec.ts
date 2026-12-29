@@ -65,7 +65,7 @@ test("a PDF is read and can be asked about", async ({ ann }, info) => {
   test.skip(info.project.name !== "wide-light", "the real PDF reader takes 2 GB, so it runs once");
   test.setTimeout(60_000);
   await ann.getByLabel("Add a file").setInputFiles({ name: "Fieldwork plan.pdf", mimeType: "application/pdf", buffer: samplePdf() });
-  await expect(ann.getByText("Ready")).toBeVisible({ timeout: 50_000 });
+  await expect(ann.getByText("Ready", { exact: true })).toBeVisible({ timeout: 50_000 }); // not the credit line, "five more ready";
   await say(ann, "What does the plan say?");
   await expect(ann.getByRole("article", { name: "You" }).getByText("Fieldwork plan.pdf")).toBeVisible();
   await expect(ann.getByText("on medium effort")).toBeVisible();

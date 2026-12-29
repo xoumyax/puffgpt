@@ -677,3 +677,12 @@ async def test_the_log_holds_no_message_text(run, caplog):
     await run.send("my private river letter")
     assert "private" not in caplog.text and "river" not in caplog.text
     assert "Daily usage limit reached" in caplog.text and "sk-" not in caplog.text
+
+
+async def test_the_log_holds_no_words_that_were_searched_for(run, caplog):
+    caplog.set_level("INFO")
+    run.search.down = "LangSearch is not answering."
+    run.script(tool("salmon habitat"), error(403, "Strange trouble near 'salmon habitat'"), reply("ok"))
+    row, _ = await run.send("Look it up", chat=run.chat(web=1))
+    assert row["status"] == "done" and "trouble" in caplog.text
+    assert "salmon" not in caplog.text and "habitat" not in caplog.text
